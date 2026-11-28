@@ -14,6 +14,12 @@ func run() -> void:
 	root.add_child(level)
 	var battle: Node = level.encounter
 	battle.set_physics_process(false)
+	var magazine_regions: Array[Rect2] = []
+	for item in ["beretta_mag", "pistol_mag", "rifle_mag"]:
+		var icon := battle.inventory_ui.icons[item] as AtlasTexture
+		assert(icon != null and icon.atlas != null and icon.region.has_area())
+		assert(icon.region not in magazine_regions)
+		magazine_regions.append(icon.region)
 	var hero: Actor = level.player
 	assert(hero.has_hero_atlases())
 	var visual: Node2D = battle.held_visual

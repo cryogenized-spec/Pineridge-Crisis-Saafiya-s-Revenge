@@ -5,7 +5,7 @@ import sys
 import wave
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from render_environment import Model, Stage
 from render_crowd_gestures import CELL, OUT, REST, capture, crowd, draw_pose, key, sample
@@ -93,18 +93,6 @@ def pose_atlas(name, frames):
     sheet.save(OUT / "reactions" / f"{name}_07.png", optimize=True)
 
 
-def gear_icon():
-    image = Image.new("RGBA", (128, 128))
-    ink = ImageDraw.Draw(image)
-    ink.polygon([(48, 19), (82, 22), (80, 90), (75, 106), (42, 103), (38, 91)],
-                fill="#464651", outline="#d5baa1", width=3)
-    ink.rounded_rectangle((43, 96, 81, 109), radius=4, fill="#78727b", outline="#bca49a", width=2)
-    ink.line((46, 29, 43, 91), fill="#a8a1a4", width=3)
-    for y in [43, 56, 70, 83]:
-        ink.ellipse((63, y, 68, y+5), fill="#22212a")
-    image.save(ROOT / "assets/ui/inventory/magazine.png", optimize=True)
-
-
 def knock():
     rate = 22050
     time = np.arange(round(rate*.55)) / rate
@@ -145,5 +133,4 @@ if __name__ == "__main__":
     up[8] = (.35, -.03, 1.51)
     up[9] = (.33, -.10, 1.76)
     pose_atlas("hands_up", [sample([(.64, up), (1., up)], i/11, 7) for i in range(12)])
-    gear_icon()
     knock()
