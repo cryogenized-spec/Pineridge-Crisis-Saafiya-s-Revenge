@@ -7,6 +7,7 @@ signal resumed
 
 enum Mode { PLAYING, PAUSED, COLLAPSING, GROWL, GAME_OVER }
 const Display := preload("res://scripts/campaign_display.gd")
+const MenuRows := preload("res://scripts/menu_rows.gd")
 const DEFEAT_ART := preload("res://assets/ui/game_over/saafiya_has_died.png")
 const CRY := preload("res://assets/audio/death_cry.ogg")
 const GROWL := preload("res://assets/audio/death_growl.ogg")
@@ -24,7 +25,7 @@ var display: Display
 var voice: AudioStreamPlayer
 var pause_screen: Control
 var defeat_screen: Control
-var resume_button: Button
+var pause_buttons: Array[Button] = []
 var continue_button: Button
 var redo_button: Button
 
@@ -46,7 +47,7 @@ func pause() -> void:
 	mode = Mode.PAUSED
 	get_tree().paused = true
 	pause_screen.show()
-	resume_button.grab_focus()
+	pause_buttons[0].grab_focus()
 
 func resume() -> void:
 	if mode != Mode.PAUSED:
@@ -99,6 +100,11 @@ func _process(delta: float) -> void:
 	continue_button.grab_focus()
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and mode == Mode.PAUSED:
+		var index := MenuRows.button_at(event.position.y, pause_buttons)
+		if index >= 0:
+			pause_buttons[index].grab_focus()
+		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	if event.keycode == KEY_ESCAPE:
@@ -136,8 +142,8 @@ func create_pause_screen() -> void:
 	title.add_theme_color_override("font_color", CREAM)
 	title.add_theme_font_size_override("font_size", 34)
 	column.add_child(title)
-	resume_button = add_button(column, "Resume", resume)
-	add_button(column, "Title Menu", func() -> void: title_requested.emit())
+	pause_buttons.append(add_button(column, "Resume", resume))
+	pause_buttons.append(add_button(column, "Title Menu", func() -> void: title_requested.emit()))
 
 func create_defeat_screen() -> void:
 	defeat_screen = create_root(Color("#100b12"))
@@ -180,5 +186,6 @@ func add_button(parent: Container, label: String, action: Callable) -> Button:
 	for state in ["focus", "hover", "pressed"]:
 		button.add_theme_stylebox_override(state, focus)
 	parent.add_child(button)
+	button.mouse_entered.connect(button.grab_focus)
 	button.pressed.connect(action)
 	return button

@@ -5,6 +5,7 @@ signal settings_requested
 signal exit_requested
 signal page_changed(page: String)
 signal allocate_requested(index: int)
+signal refund_requested(index: int)
 signal journal_category_changed(index: int)
 
 const ROOT := "res://assets/ui/before_the_storm/"
@@ -13,8 +14,13 @@ const REVOLVER_AMMO := preload("res://assets/ui/inventory/357_MAG.jpeg")
 const BERETTA_ICON := preload("res://assets/ui/icons/beretta_84fs.png")
 const BERETTA_AMMO := preload("res://assets/ui/inventory/beretta_mag.tres")
 const ROSE := preload("res://assets/ui/before_the_storm/rose_cursor.svg")
+const MenuRows := preload("res://scripts/menu_rows.gd")
+const Profile := preload("res://scripts/rpg_profile.gd")
 const LABELS := ["Start Mission", "Loadout", "Attributes", "Journal", "Settings", "Exit"]
-const STATS := ["Strength","Endurance","Agility","Perception","Composure","Marksmanship","Dexterity","Stealth","Persuasion","Intimidation"]
+const STAT_ROWS := [638.0, 686.0, 733.0, 779.0, 823.0, 868.0, 913.0, 960.0, 1006.0, 1052.0]
+const PIP_COLOR := Color("#8756a7")
+const PIP_OUTLINE := Color("#b895ce")
+const PIP_EMPTY := Color("#544263")
 const CATEGORIES := ["Objectives","Diary","People","Locations","Evidence","Chronology","Memories"]
 const PAGES := {
 	"attributes": {"file":"attributes_panel.png","size":Vector2(1024,1536),"x":.23,"right":.98,"rows":[.785,.816,.846,.877,.908,.939]},
@@ -27,19 +33,24 @@ var category := 0
 var clock := 0.0
 var background: Texture2D
 var textures := {}
-var stats: Array[int] = [25,32,28,30,35,30,28,22,20,18]
-var points := 5
+var stats: Array[int] = []
+var points := Profile.START_POINTS
 var dossier := ["—","KwaZulu-Natal, RSA","Civilian","Left","01","0 / 60","Unknown"]
 var journal_entries := {}
 var buttons: Array[Button] = []
 var category_buttons: Array[Button] = []
 var stat_buttons: Array[Button] = []
+var refund_buttons: Array[Button] = []
 var panel := Rect2()
 var current_art := false
 var font: Font
 var missing := false
 var use_revolver := false
 var sidearm_button: Button
+var detail_selection: Button
+
+func _init() -> void:
+	stats.assign(Profile.BASE)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -49,17 +60,15 @@ func _ready() -> void:
 		textures[key] = load_art(PAGES[key].file)
 	for i in range(LABELS.size()):
 		var button := make_hit()
-		button.mouse_entered.connect(select.bind(i))
 		button.pressed.connect(activate.bind(i))
 		buttons.append(button)
 	for i in range(CATEGORIES.size()):
 		var button := make_hit()
 		button.pressed.connect(choose_category.bind(i))
 		category_buttons.append(button)
-	for i in range(STATS.size()):
-		var button := make_hit()
-		button.pressed.connect(request_allocation.bind(i))
-		stat_buttons.append(button)
+	for i in range(Profile.NAMES.size()):
+		stat_buttons.append(make_stat_button("+", "Add a point to " + Profile.NAMES[i], request_allocation.bind(i)))
+		refund_buttons.append(make_stat_button("−", "Undo a point spent on " + Profile.NAMES[i], request_refund.bind(i)))
 	sidearm_button = make_hit()
 	sidearm_button.tooltip_text = "Switch starting sidearm · Click or use ← / →"
 	sidearm_button.pressed.connect(toggle_sidearm)
@@ -83,6 +92,26 @@ func make_hit() -> Button:
 	add_child(b)
 	return b
 
+func make_stat_button(mark: String, hint: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = mark
+	button.tooltip_text = hint
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_color_override("font_color", Color("#ebd9f5"))
+	button.add_theme_color_override("font_disabled_color", Color("#928398"))
+	for state in ["normal", "disabled", "hover", "pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("#3e2351") if state in ["hover", "pressed"] else Color("#211629")
+		style.border_color = PIP_EMPTY if state in ["normal", "disabled"] else PIP_OUTLINE
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(4)
+		for side in [SIDE_TOP, SIDE_BOTTOM, SIDE_LEFT, SIDE_RIGHT]:
+			style.set_content_margin(side, 0)
+		button.add_theme_stylebox_override(state, style)
+	button.pressed.connect(action)
+	add_child(button)
+	return button
+
 func box_at(x: float, y: float, w: float, h: float) -> Rect2:
 	return Rect2(panel.position + Vector2(x,y)*panel.size, Vector2(w,h)*panel.size)
 
@@ -104,13 +133,22 @@ func relayout() -> void:
 		place(category_buttons[i], box_at(.23,.195 + i*.065,.24,.054))
 	for i in range(stat_buttons.size()):
 		stat_buttons[i].visible = page == "attributes"
-		place(stat_buttons[i], box_at(.955,.405+i*.0305,.042,.025))
+		refund_buttons[i].visible = page == "attributes"
+		var y := stat_row(i) - .013
+		for button in [stat_buttons[i], refund_buttons[i]]:
+			button.add_theme_font_size_override("font_size", maxi(13, roundi(panel.size.y * .022)))
+		place(refund_buttons[i], box_at(.846, y, .053, .026))
+		place(stat_buttons[i], box_at(.908, y, .053, .026))
+	refresh_stat_buttons()
 	sidearm_button.visible = page == "loadout"
 	place(sidearm_button, sidearm_rect())
 	queue_redraw()
 
 func sidearm_rect() -> Rect2:
 	return box_at(.598,.177,.159,.048)
+
+func stat_row(index: int) -> float:
+	return STAT_ROWS[index] / PAGES.attributes.size.y
 
 func toggle_sidearm() -> void:
 	if page != "loadout":
@@ -119,6 +157,7 @@ func toggle_sidearm() -> void:
 	queue_redraw()
 
 func select(index: int) -> void:
+	detail_selection = null
 	selection = posmod(index,LABELS.size())
 	queue_redraw()
 
@@ -135,6 +174,7 @@ func activate(index: int) -> void:
 func show_page(next: String) -> void:
 	if not PAGES.has(next):
 		return
+	detail_selection = null
 	page = next
 	relayout()
 	page_changed.emit(page)
@@ -145,20 +185,50 @@ func choose_category(index: int) -> void:
 	queue_redraw()
 
 func request_allocation(index: int) -> void:
-	if points > 0 and stats[index] < 100:
+	if points > 0 and stats[index] < Profile.MAX_STAT:
 		allocate_requested.emit(index)
 
+func request_refund(index: int) -> void:
+	if stats[index] > Profile.BASE[index]:
+		refund_requested.emit(index)
+
 func set_character(values: Array[int], remaining: int, fields: Array) -> void:
-	if values.size() == STATS.size():
+	if values.size() == Profile.NAMES.size():
 		stats.assign(values)
 	points = maxi(0,remaining)
 	if fields.size() == dossier.size():
 		dossier.assign(fields)
+	refresh_stat_buttons()
 	queue_redraw()
+
+func refresh_stat_buttons() -> void:
+	for i in range(stat_buttons.size()):
+		stat_buttons[i].disabled = points == 0 or stats[i] >= Profile.MAX_STAT
+		refund_buttons[i].disabled = stats[i] <= Profile.BASE[i]
 
 func set_journal_entry(index: int, entry: String) -> void:
 	journal_entries[index] = entry
 	queue_redraw()
+
+func _input(event: InputEvent) -> void:
+	if not event is InputEventMouseMotion:
+		return
+	var index := MenuRows.button_at(event.position.y, buttons)
+	if index >= 0:
+		select(index)
+		return
+	detail_selection = null
+	if not panel.has_point(get_global_transform_with_canvas().affine_inverse() * event.position):
+		return
+	if page == "journal":
+		index = MenuRows.button_at(event.position.y, category_buttons)
+		if index >= 0:
+			detail_selection = category_buttons[index]
+	elif page == "attributes":
+		index = MenuRows.button_at(event.position.y, stat_buttons, true)
+		if index >= 0:
+			var minus := refund_buttons[index]
+			detail_selection = minus if minus.get_global_rect().has_point(event.position) else stat_buttons[index]
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
@@ -170,7 +240,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if page != "loadout":
 				return
 			toggle_sidearm()
-		KEY_ENTER, KEY_KP_ENTER: activate(selection)
+		KEY_ENTER, KEY_KP_ENTER:
+			get_viewport().set_input_as_handled()
+			if detail_selection != null:
+				if not detail_selection.disabled:
+					detail_selection.pressed.emit()
+			else:
+				activate(selection)
+			return
 		_: return
 	get_viewport().set_input_as_handled()
 
@@ -201,6 +278,12 @@ func _draw() -> void:
 		draw_journal()
 	elif page == "loadout":
 		draw_loadout()
+	if detail_selection == null:
+		draw_menu_selection()
+	if missing:
+		draw_string(font,Vector2(12,size.y-12),"Preparation preview: install approved PNGs to enable artwork.",-1,-1,13,Color("#e8c9aa"))
+
+func draw_menu_selection() -> void:
 	var row := menu_rect(selection)
 	draw_rect(row,Color(1,.03,.15,.065+.025*sin(clock*2.0)))
 	var rose_size := Vector2(panel.size.x*.068,panel.size.x*.068*40.0/96.0)
@@ -209,8 +292,6 @@ func _draw() -> void:
 	for offset in [Vector2(-2,0),Vector2(2,0),Vector2(0,-2),Vector2(0,2)]:
 		draw_texture_rect(ROSE,Rect2(center-rose_size*.5+offset,rose_size),false,Color(1,.12,.23,glow*.32))
 	draw_texture_rect(ROSE,Rect2(center-rose_size*.5,rose_size),false)
-	if missing:
-		draw_string(font,Vector2(12,size.y-12),"Preparation preview: install approved PNGs to enable artwork.",-1,-1,13,Color("#e8c9aa"))
 
 func menu_rect(index: int) -> Rect2:
 	var spec: Dictionary = PAGES[page]
@@ -219,23 +300,48 @@ func menu_rect(index: int) -> Rect2:
 
 func draw_attributes() -> void:
 	var text_size := maxi(10,int(panel.size.y*.013))
+	var number_size := maxi(13, roundi(panel.size.y * .018))
+	# Cover the meter outlines baked into the original artwork.
+	draw_rect(box_at(.548, .402, .416, .294), Color("#0a0910"))
 	for i in range(stats.size()):
-		var y := .409+i*.0305
-		var bar := box_at(.555,y,.394,.012)
-		draw_rect(bar,Color("#301b25"))
-		draw_rect(Rect2(bar.position,Vector2(bar.size.x*clampf(stats[i]/100.0,0,1),bar.size.y)),Color("#ad2943"))
+		var y := stat_row(i)
+		if detail_selection != null and not detail_selection.disabled and detail_selection in [stat_buttons[i], refund_buttons[i]]:
+			draw_rect(box_at(.247, y - .013, .717, .026), Color(.45, .28, .55, .15))
+			draw_rect(detail_selection.get_rect().grow(1), PIP_OUTLINE, false, 1.0)
 		if not current_art:
-			draw_string(font,box_at(.25,y,.01,.01).position,STATS[i],-1,-1,text_size,Color("#e8d0ba"))
-		draw_string(font,Vector2(bar.end.x-28,bar.position.y+bar.size.y),str(stats[i]),-1,-1,text_size,Color("#f4e0cf"))
-		if points > 0 and stats[i] < 100:
-			draw_string(font,Vector2(bar.end.x+4,bar.end.y),"+",-1,-1,text_size,Color("#ff657e"))
+			draw_string(font,box_at(.25,y,.01,.01).position,Profile.NAMES[i],-1,-1,text_size,Color("#e8d0ba"))
+		var radius := panel.size.x * .009
+		for segment in range(10):
+			var fill := clampf(float(stats[i]) / 10.0 - segment, 0.0, 1.0)
+			draw_stat_pip(box_at(.566 + segment * .025, y, 0, 0).position, radius, fill)
+		draw_stat_number(stats[i], box_at(.822, y, 0, 0).position, number_size)
 	for i in range(dossier.size()):
 		draw_string(font,box_at(.719,.178+i*.0226,0,0).position,str(dossier[i]),-1,panel.size.x*.23,text_size,Color("#ead1bb"))
-	draw_string(font,box_at(.885,.734,0,0).position,str(points),-1,-1,text_size,Color("#ead1bb"))
+	draw_stat_number(points, box_at(.909, .731, 0, 0).position, number_size)
+
+func draw_stat_pip(center: Vector2, radius: float, fill: float) -> void:
+	if fill >= 1.0:
+		draw_circle(center, radius, PIP_COLOR, true, -1, true)
+	elif fill > 0.0:
+		var segments := ceili(24 * fill)
+		var fan := PackedVector2Array([center])
+		for step in range(segments + 1):
+			var angle := -PI * .5 + TAU * fill * float(step) / segments
+			fan.append(center + Vector2.from_angle(angle) * radius)
+		draw_colored_polygon(fan, PIP_COLOR)
+	draw_arc(center, radius, 0.0, TAU, 24, PIP_OUTLINE if fill > 0.0 else PIP_EMPTY, 1.0, true)
+
+func draw_stat_number(value: int, center: Vector2, text_size: int) -> void:
+	var label := str(value)
+	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
+	var baseline := (font.get_ascent(text_size) - font.get_descent(text_size)) * .5
+	draw_string(font, center + Vector2(-width * .5, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, Color("#f4e0cf"))
 
 func draw_journal() -> void:
 	var row := box_at(.23,.195+category*.065,.24,.054)
 	draw_rect(row,Color(1,.02,.16,.1))
+	if detail_selection in category_buttons:
+		draw_rect(detail_selection.get_rect(), Color("#ff657e"), false, 1.0)
 	if not current_art:
 		for i in range(CATEGORIES.size()):
 			draw_string(font,box_at(.25,.226+i*.065,0,0).position,CATEGORIES[i],-1,-1,14,Color("#ead1bb"))

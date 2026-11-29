@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const Profile := preload("res://scripts/rpg_profile.gd")
+const MenuRows := preload("res://scripts/menu_rows.gd")
 const DETAILS := ["Physical capacity", "Fatigue resistance", "Movement", "Awareness", "Resolve", "Arcade proficiency", "Coordination", "Concealment", "Dialogue", "Presence"]
 var profile: Profile
 var open := false
@@ -8,6 +9,7 @@ var background: ColorRect
 var summary: Label
 var rows: Array[Label] = []
 var buttons: Array[Button] = []
+var menu_buttons: Array[Button] = []
 
 func _ready() -> void:
 	layer = 22
@@ -51,16 +53,16 @@ func _ready() -> void:
 		rows.append(name_chip)
 		var add_point := Button.new()
 		add_point.text = "+ 1"
-		add_point.focus_mode = Control.FOCUS_NONE
 		add_point.custom_minimum_size = Vector2(67,32)
 		add_point.pressed.connect(profile.allocate.bind(i))
 		row.add_child(add_point)
 		buttons.append(add_point)
+	menu_buttons.assign(buttons)
 	var close := Button.new()
 	close.text = "Tab  ·  Back"
-	close.focus_mode = Control.FOCUS_NONE
 	close.pressed.connect(toggle)
 	column.add_child(close)
+	menu_buttons.append(close)
 	profile.changed.connect(refresh)
 	background.hide()
 	refresh()
@@ -71,6 +73,11 @@ func toggle() -> void:
 	refresh()
 
 func _input(event: InputEvent) -> void:
+	if open and event is InputEventMouseMotion:
+		var index := MenuRows.button_at(event.position.y, menu_buttons)
+		if index >= 0:
+			menu_buttons[index].grab_focus()
+		return
 	if not open or not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	if event.keycode in [KEY_TAB, KEY_Q]:
