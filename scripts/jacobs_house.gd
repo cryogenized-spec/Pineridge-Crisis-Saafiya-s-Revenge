@@ -587,6 +587,8 @@ func step_looter(looter: Dictionary, delta: float) -> void:
 		alert(looter)
 		plead(looter, "All right! I’ve got the stuff here.")
 		looter.attachment.show()
+	if battle.step_blade_stagger(looter, delta, blocked):
+		return
 	var offset := hero.position - body.position
 	var distance := offset.length()
 	var seen := distance < BALANCE.awareness_range and trace(body.position, hero.position) == hero.position

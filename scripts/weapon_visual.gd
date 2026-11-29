@@ -19,6 +19,7 @@ var flash_origin := Vector2.ZERO
 var flash_variant := 0
 var service_age := -1.0
 var service_duration := 1.0
+var slide_locked := false
 
 func configure(actor: Actor, use_hero_grip: bool = true) -> void:
 	wearer = actor
@@ -35,6 +36,7 @@ func choose_catalog(index: int) -> void:
 	shot_age = -1.0
 	fresh_shot = false
 	service_age = -1.0
+	slide_locked = false
 	queue_redraw()
 
 func entry() -> Dictionary:
@@ -46,10 +48,20 @@ func begin_service(duration: float) -> void:
 	service_duration = maxf(0.1, duration)
 	service_age = 0.0
 
+func sync_ammo(rounds: int) -> void:
+	slide_locked = entry().action == "slide" and rounds <= 0
+	queue_redraw()
+
+func finish_service(rounds: int) -> void:
+	service_age = -1.0
+	sync_ammo(rounds)
+
 func service_progress() -> float:
 	return 0.0 if service_age < 0.0 else clampf(service_age / service_duration, 0.0, 1.0)
 
 func cycle_shift() -> float:
+	if slide_locked:
+		return -1.65 * (1.0 - smoothstep(0.88, 0.93, service_progress()))
 	if shot_age < 0.0:
 		return 0.0
 	match entry().action:
@@ -67,10 +79,10 @@ func pose_frame() -> int:
 		var progress := service_progress()
 		if progress > 0.12 and progress < 0.55:
 			return 2
-		if progress >= 0.55 and progress < 0.91:
+		if progress >= 0.55 and progress < 0.96:
 			return 3
 		return 0
-	if shot_age >= 0.0 and (shot_age < 0.07 or absf(cycle_shift()) > 1.15):
+	if shot_age >= 0.0 and (shot_age < 0.07 or (not slide_locked and absf(cycle_shift()) > 1.15)):
 		return 1
 	return 0
 
@@ -78,7 +90,9 @@ func grip_offset(gear: Dictionary, pose: int) -> Vector2:
 	if not hero_grip:
 		return Vector2(2.9, 5.7 if pose == 0 else 4.3)
 	var point: Vector2 = gear.grips[pose]
-	if wearer.crouched:
+	if catalog_index in [0, 1]:
+		point.x = -point.x
+	if wearer.crouched and not (wearer.gesture_time > 0.0 and wearer.gesture_holds_pistol):
 		point.y += 1.67
 	return point
 
@@ -131,26 +145,31 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if not is_instance_valid(wearer):
 		return
-	if hero_grip and wearer.gesture_time > 0.0:
+	var posing := hero_grip and wearer.gesture_time > 0.0
+	if posing and not wearer.gesture_holds_pistol:
 		return
 	var gear := entry()
-	var pose := pose_frame()
-	var aim := display_heading()
+	var pose := 0 if posing else pose_frame()
+	var aim := wearer.gesture_heading if posing else display_heading()
 	var grip := grip_offset(gear, pose).rotated(aim - PI / 2.0)
 	draw_set_transform(grip, aim)
 	var width := float(gear.width) * prop_scale()
 	var size := Vector2(width, width * Art.PROP_CELL.y / Art.PROP_CELL.x)
 	var offset := Vector2.ZERO
+	var show_magazine := true
 	if service_age >= 0.0 and gear.action in ["slide", "bolt"]:
 		var phase := service_progress()
-		var drop := smoothstep(0.16, 0.38, phase) * (1.0 - smoothstep(0.53, 0.82, phase))
-		offset = Vector2(-1.8, 3.2) * drop * prop_scale()
+		show_magazine = phase < 0.47 or phase > 0.55
+		var drop := smoothstep(0.16, 0.43, phase) * (1.0 - smoothstep(0.55, 0.8, phase))
+		var side := -1.0 if hero_grip and catalog_index in [0, 1] else 1.0
+		offset = Vector2(-1.8, 4.9 * side) * drop * prop_scale()
 	var texture: Texture2D = COMPACT_RIFLE if compact_rifle else gear.art
-	_draw_piece(texture, 2, size, offset)
+	if show_magazine:
+		_draw_piece(texture, 2, size, offset)
 	_draw_piece(texture, 0, size, Vector2.ZERO)
 	_draw_piece(texture, 1, size, Vector2(cycle_shift() * prop_scale(), 0.0))
 	draw_set_transform(Vector2.ZERO)
-	if gear.action != "blade" and shot_age >= 0.0:
+	if not posing and gear.action != "blade" and shot_age >= 0.0:
 		_draw_burst(gear)
 
 func _draw_piece(texture: Texture2D, column: int, size: Vector2, offset: Vector2) -> void:

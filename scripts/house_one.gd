@@ -322,7 +322,7 @@ func run_taxi_smoke() -> void:
 	assert(encounter.inventory.stow("stiletto"))
 	assert(encounter.inventory.equip_item("bag", encounter.inventory.bag.find("stiletto"), "Offhand"))
 	assert(encounter.swipe() and first.down)
-	assert(player.action_atlas == Encounter.HERO_SWIPE)
+	assert(player.action_atlas == Encounter.BOWIE_SWIPES[encounter.slot + 1] and player.gesture_holds_pistol)
 	assert(encounter.looter_takedowns == 3)
 	encounter.hit_enemy(rifle, int(rifle.hp))
 	player.position = rifle_body.position

@@ -9,8 +9,11 @@ const HERO_DEFEAT := preload("res://assets/characters/sprite_kit/saafiya_defeat.
 const CROUCH_IDLE := preload("res://assets/characters/sprite_kit/saafiya_crouch_idle.png")
 const CROUCH_WALK := preload("res://assets/characters/sprite_kit/saafiya_crouch_walk.png")
 const CROUCH_UPPER := preload("res://assets/characters/sprite_kit/saafiya_crouch_upper.png")
-const OFFHAND_UPPER := preload("res://assets/characters/sprite_kit/saafiya_offhand.png")
-const BOWIE_ICON := preload("res://assets/weapons/Saafiya_Bowie.jpeg")
+const LEFT_PISTOL := preload("res://assets/characters/sprite_kit/saafiya_left_pistol_standing.png")
+const LEFT_PISTOL_CROUCH := preload("res://assets/characters/sprite_kit/saafiya_left_pistol_crouch.png")
+const RIGHT_OFFHAND := preload("res://assets/characters/sprite_kit/saafiya_right_offhand_standing.png")
+const RIGHT_OFFHAND_CROUCH := preload("res://assets/characters/sprite_kit/saafiya_right_offhand_crouch.png")
+const BOWIE_HELD := preload("res://assets/characters/sprite_kit/saafiya_bowie_held.png")
 const KNIFE_ICON := preload("res://assets/ui/icons/fairbairn_sykes.png")
 const CROWBAR_ICON := preload("res://assets/ui/inventory/crowbar.png")
 const TORCH_ICON := preload("res://assets/ui/inventory/torch.png")
@@ -64,6 +67,7 @@ var gear_heading := 0.0
 var road_pose := -1.0
 var accessory := ""
 var accessory_main := false
+var gesture_holds_pistol := false
 var accessory_lit := false
 var facing := 0.0
 var travel := 0.0
@@ -111,7 +115,8 @@ func set_gear_pose(row: int, frame: int, heading: float) -> void:
 	if hero:
 		queue_redraw()
 
-func play_gesture(art: Texture2D, duration: float, heading: float) -> void:
+func play_gesture(art: Texture2D, duration: float, heading: float, hold_pistol := false) -> void:
+	gesture_holds_pistol = hold_pistol
 	action_atlas = art
 	gesture_time = duration
 	gesture_duration = duration
@@ -140,25 +145,38 @@ func draw_hero_standing(opacity: float) -> void:
 		lower = CROUCH_WALK if gait_moving else CROUCH_IDLE
 	draw_gait_layer(lower, gait_cell(sprite_frame()), travel if gait_moving else gear_heading, size, opacity)
 	var upper := Rect2(gear_frame * Art.CELL, gear_row * Art.CELL, Art.CELL, Art.CELL)
-	if accessory_main or not accessory.is_empty():
-		var column: int = 0 if not accessory_main else {"torch":2, "":3}.get(accessory, 1)
-		draw_gait_layer(OFFHAND_UPPER, Rect2(column * Art.CELL, 0, Art.CELL, Art.CELL), gear_heading, size, opacity)
+	var pistol := gear_row in [0, 1]
+	if accessory_main or (pistol and not accessory.is_empty() and gear_frame < 2):
+		var row := 2 if accessory_main else gear_row
+		var column := int(accessory.is_empty()) if accessory_main else gear_frame
+		var cell := Rect2(column * Art.CELL, row * Art.CELL, Art.CELL, Art.CELL)
+		draw_gait_layer(RIGHT_OFFHAND_CROUCH if crouched else RIGHT_OFFHAND, cell, gear_heading, size, opacity)
 		if not accessory.is_empty():
 			draw_accessory(opacity)
 		return
-	draw_gait_layer(CROUCH_UPPER if crouched else HERO_UPPER, upper, gear_heading, size, opacity)
+	var pose := CROUCH_UPPER if crouched else HERO_UPPER
+	if pistol:
+		pose = LEFT_PISTOL_CROUCH if crouched else LEFT_PISTOL
+	draw_gait_layer(pose, upper, gear_heading, size, opacity)
 
 func draw_accessory(opacity: float) -> void:
-	var prop := BOWIE_ICON
+	var prop := BOWIE_HELD
 	if accessory == "knife":
 		prop = KNIFE_ICON
 	elif accessory == "torch":
 		prop = TORCH_ICON
 	elif accessory == "crowbar":
 		prop = CROWBAR_ICON
-	var mount := Vector2(8, -4) if not accessory_main else Vector2(7, 5)
-	draw_set_transform(mount.rotated(gear_heading), gear_heading + PI * .5)
-	draw_texture_rect(prop, Rect2(-5, -5, 10, 10), false, Color(1, 1, 1, opacity))
+	var hand := Vector2(5, 6.45) if accessory_main else Vector2(5.75, 3.65)
+	if crouched:
+		hand.y += 1.67
+	var mount := hand.rotated(gear_heading - PI / 2.0)
+	draw_set_transform(mount, gear_heading - PI / 2.0)
+	var area := Rect2(-5, -5, 10, 10)
+	if accessory == "stiletto":
+		# The projected grip lies just above center in the rendered prop cell.
+		area = Rect2(-7, -4.6, 14, 14)
+	draw_texture_rect(prop, area, false, Color(1, 1, 1, opacity))
 	draw_set_transform(Vector2.ZERO)
 
 func draw_action(progress: float, heading: float) -> void:
@@ -286,7 +304,8 @@ func animate(delta: float, displacement: Vector2, aim_angle: float, low: bool = 
 
 func _draw() -> void:
 	if hero and accessory_lit and defeat_elapsed < 0.0:
-		var beam := PackedVector2Array([Vector2(7, -4), Vector2(102, -25), Vector2(107, -4), Vector2(102, 17)])
+		var side := -5.0 if accessory_main else -5.75
+		var beam := PackedVector2Array([Vector2(7, side), Vector2(102, side - 21), Vector2(107, side), Vector2(102, side + 21)])
 		for i in range(beam.size()):
 			beam[i] = beam[i].rotated(gear_heading)
 		draw_polygon(beam, PackedColorArray([Color(1,.90,.68,.28), Color(1,.88,.62,.04), Color(1,.90,.68,.09), Color(1,.88,.62,.04)]))

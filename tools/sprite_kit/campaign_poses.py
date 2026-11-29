@@ -35,13 +35,13 @@ def low_art(renderer):
     save(atlas(frames,(CELL,CELL),4), SPRITES/"saafiya_crouch_upper.png")
 
 
-def gesture_art(renderer, name):
+def gesture_art(renderer, name, hands=None, prop=None, output_name=None):
     frames = []
     for i in range(12):
         t = i/11
         bend = sin(pi*t)**1.25
         sweep = sin(t*2*pi) * bend
-        pose = joints(HERO)
+        pose = joints(HERO, hands=hands)
         drop = (.28 if name == "pickup" else .10) * bend
         pose["bob"] -= drop
         pose["head"] += v(.04*sweep, -.14*bend, -drop)
@@ -57,15 +57,19 @@ def gesture_art(renderer, name):
         else:
             pose["elbow.R"] += v(-.053*bend, -.26*bend, -.19*bend)
             pose["hand.R"] += v(-.12*bend, -.37*bend, -.35*bend)
+        if hands is not None:
+            pose["hand.L"] = v(*hands[1])
         model = person(HERO, pose=pose)
-        if name == "swipe":
+        if prop is not None:
+            prop(model, pose, sweep, t)
+        elif name == "swipe":
             h = pose["hand.R"]
             end = h + v(.08*sweep, -.17, .04)
             model.pipe("Glint",[h,end],.027,color("b8abb0"),"Prop","metal")
             model.pipe("Glint edge",[end,end+v(0,-.075,0)],.014,color("ded4cf"),"Prop","metal")
         tile = 176
         frames.append(renderer.render(model,pixels=(tile,tile),view=BODY_VIEW*tile/CELL))
-    save(atlas(frames,(tile,tile),4),SPRITES/f"saafiya_{name}.png")
+    save(atlas(frames,(tile,tile),4),SPRITES/f"saafiya_{output_name or name}.png")
 
 
 if __name__ == "__main__":
