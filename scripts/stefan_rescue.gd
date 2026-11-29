@@ -7,6 +7,9 @@ const REAR := Vector2(1731, 998)
 const KEY := "stefan_household"
 const FRIDA_LIMIT := 180.0
 const BROTHER_LIMIT := 240.0
+const DOWNSTAIRS_ART := preload("res://assets/ui/stefan_house/downstairs.svg")
+const UPSTAIRS_ART := preload("res://assets/ui/stefan_house/upstairs.svg")
+const MEAL_ART := "res://assets/ui/stefan_house/a_moment_in_the_sun.png"
 
 var district: Node2D
 var hero: Node2D
@@ -23,6 +26,8 @@ var cpf_morale := 0
 var rewarded := false
 var meal_minutes := 0
 var completed := false
+var floor_name := "ground"
+var meal_layer: CanvasLayer
 
 func configure(owner_node: Node2D, player_node: Node2D, encounter_node: Node2D) -> void:
 	district = owner_node
@@ -74,7 +79,10 @@ func interact() -> bool:
 	return true
 
 func page(who: String, words: String, choices: Array[Dictionary]) -> void:
-	district.dialogue.show_dialogue(who, null, [{"text": words, "replies": choices}])
+	var art: Texture2D = null
+	if who == "Household":
+		art = DOWNSTAIRS_ART if floor_name == "ground" else UPSTAIRS_ART
+	district.dialogue.show_dialogue(who, art, [{"text": words, "replies": choices}])
 
 func reply(label: String, action: Callable) -> Dictionary:
 	return {"label": label, "action": action}
@@ -91,19 +99,25 @@ func show_current() -> void:
 				reply("Help the family", start_rescue),
 				reply("Leave for now", district.dialogue.close)])
 		"rescue":
-			var options: Array[Dictionary] = []
-			if frida in ["waiting", "critical"]:
-				options.append(reply("Check on Frida", aid_frida))
-			if brother in ["waiting", "critical"]:
-				options.append(reply("Get medical help for your brother", aid_brother))
-			if stefan == "waiting":
-				options.append(reply("Check on Stefan", aid_stefan))
-			if bones == "unresolved":
-				options.append(reply("Resolve the disturbance", resolve_bones))
-			if options.is_empty():
+			if frida not in ["waiting", "critical"] and brother not in ["waiting", "critical"] and stefan != "waiting" and bones != "unresolved":
 				finish()
+				return
+			var options: Array[Dictionary] = []
+			if floor_name == "ground":
+				if stefan == "waiting":
+					options.append(reply("Check on Stefan", aid_stefan))
+				options.append(reply("Go upstairs", change_floor.bind("upper")))
+				options.append(reply("Return outside for now", district.dialogue.close))
+				page("Household", "Ground floor — the family needs assistance.", options)
 			else:
-				page("Ivan", "We need to account for everyone. Please help us.", options)
+				if frida in ["waiting", "critical"]:
+					options.append(reply("Check on Frida", aid_frida))
+				if brother in ["waiting", "critical"]:
+					options.append(reply("Arrange medical assistance for the injured brother", aid_brother))
+				if bones == "unresolved":
+					options.append(reply("Ask Ivan about the missing man", resolve_bones))
+				options.append(reply("Return downstairs", change_floor.bind("ground")))
+				page("Household", "Upper floor — account for the remaining family members.", options)
 		_:
 			district.dialogue.close()
 
@@ -120,6 +134,11 @@ func reject_contact() -> void:
 
 func start_rescue() -> void:
 	stage = "rescue"
+	show_current()
+
+func change_floor(destination: String) -> void:
+	floor_name = destination
+	tick(4.0)
 	show_current()
 
 func aid_frida() -> void:
@@ -173,8 +192,46 @@ func accept_meal() -> void:
 	battle.profile.award(20)
 	battle.update_hud()
 	record_outcome()
-	page("Stefan", "A Moment in the Sun — a meal, a rest, and a family reunited.", [
-		reply("Continue", district.dialogue.close)])
+	if ResourceLoader.exists(MEAL_ART):
+		district.dialogue.close()
+		show_meal_art()
+	else:
+		page("Stefan", "A Moment in the Sun — a meal, a rest, and a family reunited.", [
+			reply("Continue", district.dialogue.close)])
+
+func show_meal_art() -> void:
+	meal_layer = CanvasLayer.new()
+	meal_layer.layer = 30
+	add_child(meal_layer)
+	var backdrop := ColorRect.new()
+	backdrop.color = Color.BLACK
+	meal_layer.add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var picture := TextureRect.new()
+	picture.texture = load(MEAL_ART)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	backdrop.add_child(picture)
+	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	picture.modulate.a = 0.0
+	create_tween().tween_property(picture, "modulate:a", 1.0, 1.4)
+	var leave := Button.new()
+	leave.text = "Continue"
+	backdrop.add_child(leave)
+	leave.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	leave.offset_left = -100
+	leave.offset_right = 100
+	leave.offset_top = -64
+	leave.offset_bottom = -16
+	leave.pressed.connect(close_meal_art)
+
+func close_meal_art() -> void:
+	if is_instance_valid(meal_layer):
+		meal_layer.queue_free()
+		meal_layer = null
+
+func meal_open() -> bool:
+	return is_instance_valid(meal_layer)
 
 func record_outcome() -> void:
 	var records: Dictionary = get_tree().root.get_meta("pineridge_optional_outcomes", {})
