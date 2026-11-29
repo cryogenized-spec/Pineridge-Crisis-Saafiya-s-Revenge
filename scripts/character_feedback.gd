@@ -11,9 +11,9 @@ func show_alert(symbol: String) -> void:
 	alert = symbol if symbol in ["?","!"] else ""
 	alert_time = 1.8 if not alert.is_empty() else 0.0
 
-func show_caption(value: String) -> void:
+func show_caption(value: String, duration: float = 1.35) -> void:
 	caption = value
-	caption_time = 1.35
+	caption_time = duration
 	queue_redraw()
 
 func register_impact(local_point: Vector2, size: float = 1.0) -> void:
@@ -44,7 +44,7 @@ func _draw() -> void:
 
 	if caption_time > 0.0 and not caption.is_empty():
 		var fade := clampf(caption_time * 2.8,0.0,1.0)
-		var width := maxf(25.0,float(caption.length())*5.7)
+		var width := maxf(25.0, ThemeDB.fallback_font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 10.0)
 		var pos := Vector2(-width*0.5,-38.0)
 		draw_rect(Rect2(pos,Vector2(width,12)),Color(0.10,0.10,0.15,fade*0.86),true)
 		draw_string(ThemeDB.fallback_font,pos+Vector2(3,9),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(0.97,0.91,0.81,fade))

@@ -2,7 +2,7 @@ extends CanvasLayer
 ## Paired portrait dialogue for the optional house story.
 const HERO := preload("res://assets/ui/jacobs_house/saafiya.png")
 const WIDTH := 1164
-const HEIGHT := 322
+const HEIGHT := 350
 const PHOTO_SIZE := Vector2(218, 251)
 
 var open := false
@@ -15,6 +15,7 @@ var speaker: Label
 var line: Label
 var next_button: Button
 var close_button: Button
+var reply_buttons: Array[Button] = []
 var pages: Array[Dictionary] = []
 var index := 0
 var choice := ""
@@ -46,11 +47,13 @@ func _ready() -> void:
 	hero_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	counterpart = put_label(Rect2(WIDTH - 237, 273, 218, 31), "", 15, Color("#ecc39c"))
 	counterpart.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	speaker = put_label(Rect2(262, 53, 632, 32), "", 17, Color("#dfad89"))
-	line = put_label(Rect2(262, 98, 635, 115), "", 24, Color("#f1e4db"))
+	speaker = put_label(Rect2(262, 42, 632, 30), "", 17, Color("#dfad89"))
+	line = put_label(Rect2(262, 82, 635, 102), "", 22, Color("#f1e4db"))
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	next_button = make_button(Rect2(262, 243, 413, 45), advance)
-	close_button = make_button(Rect2(687, 243, 210, 45), close)
+	next_button = make_button(Rect2(262, 276, 413, 45), advance)
+	close_button = make_button(Rect2(687, 276, 210, 45), close)
+	for i in range(3):
+		reply_buttons.append(make_button(Rect2(262, 184 + 46 * i, 413, 41), choose_reply.bind(i)))
 	shade.hide()
 
 func portrait_at(point: Vector2) -> TextureRect:
@@ -118,11 +121,17 @@ func redraw_page() -> void:
 	line.text = current.text
 	left.modulate = Color.WHITE if hero_speaks else Color("#c4a8ac")
 	right.modulate = Color("#c4a8ac") if hero_speaks else Color.WHITE
+	var replies: Array = current.get("replies", [])
+	next_button.visible = replies.is_empty()
+	for i in range(reply_buttons.size()):
+		reply_buttons[i].visible = i < replies.size()
+		if i < replies.size():
+			reply_buttons[i].text = "%d  ·  %s" % [i + 1, replies[i].label]
 	next_button.text = "E  ·  " + (choice if index == pages.size() - 1 else "Continue")
-	close_button.text = "Q  ·  " + ("Leave" if complete.is_valid() else "Close")
+	close_button.text = "Q  ·  Leave"
 
 func advance() -> void:
-	if not open:
+	if not open or pages[index].has("replies"):
 		return
 	if index < pages.size() - 1:
 		index += 1
@@ -131,6 +140,14 @@ func advance() -> void:
 	var action := complete
 	close()
 	if action.is_valid():
+		action.call()
+
+func choose_reply(reply_index: int) -> void:
+	if not open:
+		return
+	var replies: Array = pages[index].get("replies", [])
+	if reply_index >= 0 and reply_index < replies.size():
+		var action: Callable = replies[reply_index].action
 		action.call()
 
 func close() -> void:
