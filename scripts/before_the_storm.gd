@@ -14,7 +14,7 @@ const STATS := ["Strength","Endurance","Agility","Perception","Composure","Marks
 const CATEGORIES := ["Objectives","Diary","People","Locations","Evidence","Chronology","Memories"]
 const PAGES := {
 	"attributes": {"file":"attributes_panel.png","size":Vector2(1024,1536),"x":.23,"right":.98,"rows":[.785,.816,.846,.877,.908,.939]},
-	"loadout": {"file":"loadout_panel.png","size":Vector2(1086,1448),"x":.334,"right":.977,"rows":[.794,.827,.860,.892,.925,.958]},
+	"loadout": {"file":"loadout_panel.png","size":Vector2(1086,1448),"x":.334,"right":.977,"rows":[.795,.822,.850,.878,.905,.932]},
 	"journal": {"file":"journal_panel.png","size":Vector2(1024,1536),"x":.22,"right":.98,"rows":[.766,.797,.827,.858,.889,.919]}
 }
 var page := "attributes"
@@ -52,7 +52,7 @@ func _ready() -> void:
 		category_buttons.append(button)
 	for i in range(STATS.size()):
 		var button := make_hit()
-		button.pressed.connect(allocate_requested.emit.bind(i))
+		button.pressed.connect(request_allocation.bind(i))
 		stat_buttons.append(button)
 	resized.connect(relayout)
 	relayout()
@@ -89,8 +89,7 @@ func relayout() -> void:
 	panel = Rect2(size.x-w, 0, w, h)
 	current_art = textures.get(page) != null
 	for i in range(buttons.size()):
-		var y: float = spec.rows[i]
-		place(buttons[i], box_at(spec.x,y-.015,spec.right-spec.x,.031))
+		place(buttons[i], menu_rect(i))
 	for i in range(category_buttons.size()):
 		category_buttons[i].visible = page == "journal"
 		place(category_buttons[i], box_at(.23,.195 + i*.065,.24,.054))
@@ -124,6 +123,10 @@ func choose_category(index: int) -> void:
 	category = clampi(index,0,CATEGORIES.size()-1)
 	journal_category_changed.emit(category)
 	queue_redraw()
+
+func request_allocation(index: int) -> void:
+	if points > 0 and stats[index] < 100:
+		allocate_requested.emit(index)
 
 func set_character(values: Array[int], remaining: int, fields: Array) -> void:
 	if values.size() == STATS.size():
@@ -185,7 +188,8 @@ func _draw() -> void:
 
 func menu_rect(index: int) -> Rect2:
 	var spec: Dictionary = PAGES[page]
-	return box_at(spec.x,float(spec.rows[index])-.015,spec.right-spec.x,.031)
+	var height := .027 if page == "loadout" else .031
+	return box_at(spec.x,float(spec.rows[index])-height*.5,spec.right-spec.x,height)
 
 func draw_attributes() -> void:
 	var text_size := maxi(10,int(panel.size.y*.013))
