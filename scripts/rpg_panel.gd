@@ -50,12 +50,14 @@ func _ready() -> void:
 		rows.append(name_chip)
 		var add_point := Button.new()
 		add_point.text = "+ 1"
+		add_point.focus_mode = Control.FOCUS_NONE
 		add_point.custom_minimum_size = Vector2(67,32)
 		add_point.pressed.connect(profile.allocate.bind(i))
 		row.add_child(add_point)
 		buttons.append(add_point)
 	var close := Button.new()
 	close.text = "Tab  ·  Back"
+	close.focus_mode = Control.FOCUS_NONE
 	close.pressed.connect(toggle)
 	column.add_child(close)
 	profile.changed.connect(refresh)
@@ -67,8 +69,19 @@ func toggle() -> void:
 	background.visible = open
 	refresh()
 
+func _input(event: InputEvent) -> void:
+	if not open or not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if event.keycode in [KEY_TAB, KEY_ESCAPE, KEY_Q]:
+		toggle()
+		get_viewport().set_input_as_handled()
+	elif event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
+		profile.allocate(event.keycode - KEY_1)
+		get_viewport().set_input_as_handled()
+
 func refresh() -> void:
-	summary.text = "Level %d    •    %d / %d XP    •    %d stat points" % [profile.level,profile.xp,Profile.XP_PER_LEVEL,profile.points]
+	var point_label := "point" if profile.points == 1 else "points"
+	summary.text = "Level %d    •    %d / %d XP    •    %d stat %s" % [profile.level,profile.xp,Profile.XP_PER_LEVEL,profile.points,point_label]
 	for i in range(rows.size()):
 		rows[i].text = "%s  %d    ·    %s" % [Profile.NAMES[i],profile.attributes[i],DETAILS[i]]
 		buttons[i].disabled = profile.points <= 0 or profile.attributes[i] >= 10

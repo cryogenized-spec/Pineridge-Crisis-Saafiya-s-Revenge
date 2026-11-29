@@ -582,7 +582,11 @@ func run_house_smoke() -> void:
 func run_district_smoke() -> void:
 	var profile := encounter.profile
 	var walk := profile.walk_scale()
-	profile.allocate(1)
+	encounter.handle_inventory_shortcut(KEY_TAB)
+	assert(encounter.sheet.open)
+	encounter.sheet._input(house_test_key(KEY_2))
+	encounter.sheet._input(house_test_key(KEY_TAB))
+	assert(not encounter.sheet.open)
 	assert(profile.walk_scale() > walk and profile.throw_spread() < .19)
 	var saved := Encounter.RPG.new()
 	saved.restore(profile.snapshot())
