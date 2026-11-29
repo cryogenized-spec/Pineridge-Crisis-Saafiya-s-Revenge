@@ -117,6 +117,8 @@ func _unhandled_key_input(event:InputEvent) -> void:
 			KEY_H: encounters.toggle_holster()
 			KEY_G: encounters.throw_brick()
 			KEY_E:
+				if not encounters.world_interaction_allowed():
+					return
 				if encounters.open_nearby_loot():
 					return
 				if phase==0 and player.position.distance_to(WAYPOINT)<36:

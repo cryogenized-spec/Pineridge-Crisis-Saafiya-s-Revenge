@@ -164,6 +164,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			var mode := DisplayServer.window_get_mode()
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		KEY_E:
+			if not encounter.world_interaction_allowed():
+				return
 			if encounter.open_nearby_loot():
 				return
 			if not checked_house:
