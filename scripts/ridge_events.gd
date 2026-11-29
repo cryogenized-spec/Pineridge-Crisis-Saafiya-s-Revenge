@@ -1,0 +1,409 @@
+extends Node2D
+
+const Dog := preload("res://scripts/ridge_dog.gd")
+const Dialogue := preload("res://scripts/house_dialogue.gd")
+const World := preload("res://scripts/upper_ridge_world.gd")
+const Actor := preload("res://scripts/actor.gd")
+const Model := preload("res://scripts/inventory_model.gd")
+const Profile := preload("res://scripts/rpg_profile.gd")
+const Portrait := preload("res://assets/ui/jacobs_house/looter.png")
+const Daze := preload("res://scripts/house_dazed.gdshader")
+const SPRAY_MAX := 48.0
+
+var level: Node2D
+var world: World
+var hero: Actor
+var battle: Node2D
+var dialogue: Dialogue
+var dogs: Array[Dog] = []
+var tools: Array[Dictionary] = []
+var pending: Dictionary = {}
+var spray_line: Dictionary = {}
+var spray_shade: ColorRect
+var orange: ColorRect
+var rng := RandomNumberGenerator.new()
+var patrols: Array[Dictionary] = []
+var tallied: Dictionary = {}
+
+func _ready() -> void:
+	z_index = 5
+	rng.seed = 809
+	dialogue = Dialogue.new()
+	add_child(dialogue)
+	for kind in ["crowbar","grinder","tool_battery"]:
+		tools.append({"item":kind,"label":Model.ITEM_NAMES[kind]})
+	var layer := CanvasLayer.new()
+	layer.layer = 2
+	add_child(layer)
+	spray_shade = ColorRect.new()
+	spray_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(spray_shade)
+	spray_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var material := ShaderMaterial.new()
+	material.shader = Daze
+	spray_shade.material = material
+	spray_shade.hide()
+	orange = ColorRect.new()
+	orange.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(orange)
+	orange.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	orange.hide()
+	var small_first := rng.randi_range(0,world.enclosures.size() - 1)
+	var small_second := (small_first + rng.randi_range(1,world.enclosures.size() - 1)) % world.enclosures.size()
+	for i in range(world.enclosures.size()):
+		var bounds := world.enclosures[i]
+		var fence := bounds.end.y - 12.0 if i < World.LOTS.size() else bounds.position.y + 9.0
+		var breed := rng.randi_range(5,7) if i in [small_first, small_second] else rng.randi_range(0,4)
+		var spot := Vector2(bounds.position.x + 57.0 + i * 32.0, fence + (-29.0 if i < World.LOTS.size() else 27.0))
+		add_dog(breed, spot, bounds, fence)
+	var sed := World.SILVER_CAR
+	var thief := add_npc(sed.position + Vector2(-15,17), "grinder" if rng.randf() < .30 else "crowbar", 4, step_thief)
+	thief.tool_swapped = false
+	var support := add_npc(sed.end + Vector2(30,-5), "pistol", 9, step_support)
+	support.cooldown = .22
+	add_npc(sed.get_center() + Vector2(0,34), "sprayer", 7, step_sprayer)
+	var officer := add_npc(Vector2(1408, 368), "pistol", 4, step_police)
+	officer.street_police = true
+	officer.escalated = false
+	level.traffic.patrol_hit.connect(provoke_patrol)
+	battle.npc_provoked.connect(provoke_officer)
+
+func add_dog(breed: int, point: Vector2, enclosure := Rect2(), fence := 0.0) -> void:
+	var dog := Dog.new()
+	dog.breed = breed
+	dog.position = point
+	dog.home = point
+	dog.target = hero
+	dog.barrier = world.blocked
+	dog.enclosure = enclosure
+	dog.fence_y = fence
+	dog.working = not enclosure.has_area()
+	dog.contact.connect(dog_contact)
+	add_child(dog)
+	dogs.append(dog)
+
+func dog_contact(dog: Node2D) -> void:
+	battle.hurt_player(dog.position.direction_to(hero.position),1,true)
+
+func add_npc(point: Vector2, kind: String, look: int, step: Callable) -> Dictionary:
+	battle.spawn_character(point,kind,look,true)
+	var npc: Dictionary = battle.actors[-1]
+	npc.street_step = step
+	level.traffic.road_users.append(npc.body)
+	return npc
+
+func _process(delta: float) -> void:
+	var strength := clampf(battle.pepper_time / 2.5,0.0,1.0)
+	var dazed: ShaderMaterial = spray_shade.material
+	dazed.set_shader_parameter("strength",strength * .80)
+	spray_shade.visible = strength > .01
+	orange.visible = spray_shade.visible
+	orange.color = Color(.91,.29,.07,strength * .25)
+	if not spray_line.is_empty():
+		spray_line.time -= delta
+		if spray_line.time <= 0.0:
+			spray_line = {}
+	if level.jacobs.indoors():
+		queue_redraw()
+		return
+	for dog in dogs:
+		dog.advance(delta)
+	for car in patrols:
+		if car.get("rear_open",false) or car.patrol != "k9":
+			continue
+		car.release -= delta
+		if car.release <= 0.0:
+			car.rear_open = true
+			var rear: Vector2 = car.pos + Vector2(46, 57)
+			add_dog(rng.randi_range(0,1),rear)
+	if not pending.is_empty():
+		step_breach(delta)
+	queue_redraw()
+
+func step_breach(delta: float) -> void:
+	var panel: Dictionary = pending.panel
+	if battle.player_hp <= 0 or hero.position.distance_to(panel.at) > 37.0:
+		pending = {}
+		level.jacobs.notify("Entry interrupted.")
+		return
+	pending.remaining -= delta
+	pending.sound -= delta
+	if pending.grinder and pending.sound <= 0.0:
+		pending.sound = .30
+		battle.audio.play_cue("grinder_game", 2.0)
+		noise_at(panel.at)
+	if pending.remaining <= 0.0:
+		if pending.grinder:
+			battle.inventory.tool_charge -= 1
+		panel.locked = false
+		panel.open = true
+		pending = {}
+		world.queue_redraw()
+		battle.profile.award(8)
+		level.jacobs.notify("%s opened." % str(panel.kind).capitalize())
+
+func noise_at(point: Vector2) -> void:
+	for car in level.traffic.cars:
+		if car.has("patrol") and Vector2(car.pos).distance_to(point) < 240.0:
+			car.investigate = 2.0
+	for dog in dogs:
+		if dog.position.distance_to(point) < 260.0:
+			dog.alert()
+	for npc in battle.actors:
+		if npc.down or npc.body.position.distance_to(point) > 245.0:
+			continue
+		npc.feedback.show_alert("?")
+		npc.alerted = true
+		if npc.get("street_police",false) and not npc.get("escalated",false):
+			npc.suspicious = true
+
+func interact(prefer_grinder: bool) -> bool:
+	if hero.position.distance_to(World.TOOL_BOX) <= 25.0 and not tools.is_empty():
+		battle.inventory_ui.show_loot(tools,take_tool,"ROADSIDE TOOLBOX")
+		return true
+	if prefer_grinder and hero.position.distance_to(World.TRUNK_POINT) <= 40.0 and "tool_battery" in battle.inventory.bag:
+		battle.inventory.tool_charge = 3
+		level.jacobs.notify("20V pack recharged at the Mustang.")
+		return true
+	var panel := world.closest_access(hero.position)
+	if not panel.is_empty():
+		obtain_access(panel, prefer_grinder)
+		return true
+	var actor := nearby_speaker()
+	if not actor.is_empty():
+		talk(actor)
+		return true
+	return false
+
+func take_tool(entry: Dictionary) -> String:
+	if not battle.inventory.stow(entry.item):
+		return ""
+	tools.erase(entry)
+	return "bag"
+
+func obtain_access(panel: Dictionary, prefer_grinder: bool) -> void:
+	if not pending.is_empty():
+		return
+	if not panel.locked:
+		if panel.kind == "gate" and panel.open and panel.rect.grow(8.0).has_point(hero.position):
+			level.jacobs.notify("Step clear of the gate first.")
+			return
+		panel.open = not panel.open
+		world.queue_redraw()
+		return
+	if panel.get("jacobs", false):
+		panel.locked = false
+		panel.open = true
+		world.queue_redraw()
+		level.jacobs.notify("You call through the gate. Jacobs lets you in.")
+		return
+	var bag: Array[String] = battle.inventory.bag
+	var pry: bool = ("crowbar" in bag or battle.inventory.item_for_slot("Offhand") == "crowbar") and not panel.reinforced
+	var cut: bool = "grinder" in bag and "tool_battery" in bag and battle.inventory.tool_charge > 0
+	if not pry and not cut:
+		level.jacobs.notify("The lock needs a charged grinder." if panel.reinforced else "Locked. Find a crowbar or charged grinder.")
+		return
+	var grinding := cut and (prefer_grinder or not pry)
+	pending = {"panel":panel, "grinder":grinding, "remaining":1.0 if grinding else 2.2, "sound":0.0}
+	level.jacobs.notify("Cutting the lock…" if grinding else "Working the lock with the crowbar…")
+
+func nearby_speaker() -> Dictionary:
+	var targets: Array = battle.actors.duplicate()
+	targets.append_array(battle.bystanders)
+	var chosen: Dictionary = {}
+	var reach := 40.0
+	for npc in targets:
+		var gap: float = hero.position.distance_to(npc.body.position)
+		if gap < reach and not npc.down and not npc.escaped and not npc.get("escalated",false) \
+				and battle.stage_trace(hero.position,npc.body.position) == npc.body.position:
+			chosen = npc
+			reach = gap
+	return chosen
+
+func talk(npc: Dictionary) -> void:
+	var police: bool = npc.get("street_police", false)
+	var civilian: bool = not npc.has("kind")
+	var role := "Officer" if police else ("Resident" if civilian else "Looter")
+	var line := "What are you doing here?" if police else ("Can you help me get away from here?" if civilian else "Keep walking. This doesn’t concern you.")
+	var replies: Array[Dictionary] = []
+	for i in range(4):
+		replies.append({"label":Profile.CHECKS[i], "action":negotiate.bind(npc,i)})
+	dialogue.show_dialogue(role,Portrait,[{"text":line,"replies":replies}])
+
+func negotiate(npc: Dictionary, option: int) -> void:
+	dialogue.close()
+	var police: bool = npc.get("street_police",false)
+	var civilian: bool = not npc.has("kind")
+	var resolve := (4 if police else (2 if civilian else 3)) + int(npc.get("suspicious",false))
+	var pressure_bonus := int(option == 1 and npc.get("alerted",false))
+	var modifier := int(option == 0 and battle.has_firearm()) + pressure_bonus
+	var score: int = battle.profile.score(option) + modifier
+	var prompt: String = Profile.CHECKS[option]
+	if score < resolve:
+		npc.feedback.show_alert("?")
+		npc.feedback.show_caption("I don’t believe you.",2.2)
+		if option == 3:
+			npc.suspicious = true
+		if option == 0 and not civilian:
+			if police:
+				provoke_officer(npc)
+			else:
+				npc.alerted = true
+				npc.stood_down = false
+		level.jacobs.notify("%s failed  ·  %d / %d" % [prompt,score,resolve])
+		return
+	if not tallied.has(npc.body.get_instance_id()):
+		tallied[npc.body.get_instance_id()] = true
+		battle.profile.record_check(option)
+	if not civilian:
+		npc.stood_down = true
+		npc.windup = 0.0
+	else:
+		npc.hesitation = 0.0
+		npc.panicked = false
+		npc.body.set_meta("panic_run",false)
+	if option == 3:
+		for panel in world.access_points:
+			if panel.kind == "gate" and not panel.get("jacobs",false) and panel.at.distance_to(npc.body.position) < 112.0:
+				panel.locked = false
+				panel.open = true
+				world.queue_redraw()
+				break
+	npc.feedback.show_caption("All right. Go ahead.",2.2)
+	level.jacobs.notify("%s passed  ·  %d / %d" % [prompt,score,resolve])
+
+func objective() -> String:
+	if not pending.is_empty():
+		return "Stay close while opening the %s." % pending.panel.kind
+	if hero.position.distance_to(World.TOOL_BOX) <= 28.0 and not tools.is_empty():
+		return "E  ·  Search the roadside toolbox"
+	var panel := world.closest_access(hero.position)
+	if not panel.is_empty():
+		if panel.locked:
+			return "E  ·  Check locked %s  /  Shift+E grinder" % panel.kind
+		return "E  ·  %s %s" % ["Close" if panel.open else "Open", panel.kind]
+	return "E  ·  Speak" if not nearby_speaker().is_empty() else ""
+
+func move_actor(actor: Actor, goal: Vector2, speed: float, delta: float) -> void:
+	var was := actor.position
+	var step := was.move_toward(goal,speed * delta)
+	if not world.blocked(Vector2(step.x,was.y),5.0): actor.position.x = step.x
+	if not world.blocked(Vector2(actor.position.x,step.y),5.0): actor.position.y = step.y
+	actor.animate(delta,actor.position-was,actor.position.angle_to_point(hero.position),false,speed > 82.0)
+
+func visible_from(npc: Dictionary, radius: float) -> bool:
+	var point: Vector2 = npc.body.position
+	return point.distance_to(hero.position) <= radius and battle.stage_trace(point,hero.position) == hero.position
+
+func step_thief(npc: Dictionary, delta: float) -> void:
+	var body: Actor = npc.body
+	if npc.get("stood_down", false):
+		body.animate(delta,Vector2.ZERO,body.facing)
+		return
+	if visible_from(npc, 118.0):
+		npc.alerted = true
+	if npc.alerted:
+		move_actor(body,hero.position,104.0,delta)
+		npc.cooldown = maxf(0.0,float(npc.cooldown)-delta)
+		if body.position.distance_to(hero.position) <= 24.0 and npc.cooldown <= 0.0 and visible_from(npc,26.0):
+			battle.hurt_player(body.position.direction_to(hero.position),1,true)
+			npc.cooldown = 1.25
+	else:
+		npc.attack += delta
+		body.action_phase = fmod(float(npc.attack),1.2) / 1.2
+		body.animate(delta,Vector2.ZERO,Vector2.RIGHT.angle())
+		if npc.kind == "grinder" and fmod(float(npc.attack),1.2) < delta:
+			noise_at(body.position)
+	battle.position_held_prop(body,npc.attachment,npc.alerted,0.17)
+
+func step_support(npc: Dictionary, delta: float) -> void:
+	if not npc.get("stood_down", false) and visible_from(npc, 300.0):
+		if not npc.alerted:
+			npc.alerted = true
+			npc.feedback.show_alert("!")
+		fire_arcade(npc,delta,.63,"cz75_shot",false)
+	else:
+		npc.body.animate(delta,Vector2.ZERO,npc.body.position.angle_to_point(hero.position))
+
+func step_sprayer(npc: Dictionary, delta: float) -> void:
+	var body: Actor = npc.body
+	if npc.get("stood_down", false):
+		body.animate(delta,Vector2.ZERO,body.facing)
+		return
+	npc.cooldown = maxf(0.0,float(npc.cooldown)-delta)
+	if visible_from(npc,SPRAY_MAX) and npc.cooldown <= 0.0:
+		var heading := body.position.direction_to(hero.position)
+		spray_line = {"from":body.position + heading * 7.0,"to":body.position + heading * minf(SPRAY_MAX,body.position.distance_to(hero.position)),"time":.27}
+		battle.pepper_time = maxf(1.4,2.6 - (battle.profile.attributes[3]-3)*.13)
+		npc.cooldown = 3.1
+		return
+	var center := World.SILVER_CAR.get_center()
+	if hero.position.distance_to(center) > 220.0:
+		return
+	var relative := hero.position - center
+	var opposite := center + Vector2(clampf(-relative.x * .38,-40,40), 34.0 if relative.y < 0 else -36.0)
+	if battle.stage_trace(body.position,opposite) != opposite:
+		var side := -1.0 if body.position.x < center.x else 1.0
+		if absf(body.position.x-center.x) < 65.0:
+			opposite = Vector2(center.x+side*66.0,body.position.y)
+		else:
+			opposite.x = body.position.x
+	move_actor(body,opposite,29.0,delta)
+	battle.position_held_prop(body,npc.attachment,false,0)
+
+func provoke_patrol(car: Dictionary) -> void:
+	if car.get("deploying",false):
+		return
+	car.deploying = true
+	car.release = .60
+	patrols.append(car)
+	var center: Vector2 = car.pos + Vector2(54,21)
+	for i in range(2):
+		var officer := add_npc(center + Vector2(13-27*i,-30 if i==0 else 31),"pistol",[4,9][i],step_police)
+		officer.street_police = true
+		officer.escalated = true
+		officer.shotgun = i == 1
+		officer.loot_item = "" if i == 1 else "pistol"
+		if i == 1:
+			officer.attachment.choose_catalog(3)
+		provoke_officer(officer)
+
+func provoke_officer(officer: Dictionary) -> void:
+	if officer.down:
+		return
+	officer.escalated = true
+	officer.stood_down = false
+	officer.feedback.show_alert("!")
+
+func step_police(officer: Dictionary, delta: float) -> void:
+	var actor: Actor = officer.body
+	if not officer.get("escalated",false):
+		actor.animate(delta,Vector2.ZERO,actor.position.angle_to_point(hero.position))
+		return
+	var shotgun: bool = officer.get("shotgun",false)
+	if visible_from(officer,270.0 if shotgun else 370.0):
+		fire_arcade(officer,delta,.66 if shotgun else .39,"shotgun_12ga_shot" if shotgun else "cz75_shot",shotgun)
+	else:
+		move_actor(actor,hero.position,83.0,delta)
+
+func fire_arcade(npc: Dictionary, delta: float, interval: float, cue: String, wide: bool) -> void:
+	var body: Actor = npc.body
+	var heading := body.position.direction_to(hero.position)
+	body.animate(delta,Vector2.ZERO,heading.angle())
+	npc.cooldown = maxf(0.0,float(npc.cooldown)-delta)
+	if npc.cooldown > 0.0 or battle.player_hp <= 0:
+		return
+	npc.cooldown = interval
+	for angle in ([-.085,0.0,.085] if wide else [0.0]):
+		battle.add_shot(body.position+heading*12,heading.rotated(angle),false,"street_burst",960.0,body)
+	battle.stage_decals.eject(npc.attachment.burst(heading))
+	battle.audio.play_cue(cue,-4.0)
+
+func _draw() -> void:
+	if not spray_line.is_empty():
+		draw_line(spray_line.from,spray_line.to,Color("#ff923e"),2.6,true)
+	if not pending.is_empty() and pending.grinder:
+		var at: Vector2 = pending.panel.at
+		for i in range(5):
+			var ray := Vector2.from_angle(i * 1.14 + pending.remaining * 9.0)
+			draw_line(at+ray * 2,at+ray * 11,Color("#fdd18b"),1.2,true)

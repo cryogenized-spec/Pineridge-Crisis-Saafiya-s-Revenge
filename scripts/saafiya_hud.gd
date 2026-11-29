@@ -13,7 +13,7 @@ const HEARTS := [
 const ANKH := preload("res://assets/ui/vitality/ankh.png")
 const QUICK_ART := [
 	preload("res://assets/ui/icons/beretta_84fs.png"),
-	preload("res://assets/ui/nameplates/cz75_p07.png"),
+	preload("res://assets/props/rendered/CZ_75+P07.jpeg"),
 	preload("res://assets/ui/icons/norinco_akm.png")
 ]
 const EQUIPPED_NAMEPLATES := [
@@ -22,9 +22,10 @@ const EQUIPPED_NAMEPLATES := [
 	preload("res://assets/ui/nameplates/norinco_akm.png"),
 ]
 const ACCESSORY_ART := {
-	"stiletto": preload("res://assets/ui/inventory/stiletto.png"),
+	"stiletto": preload("res://assets/weapons/Saafiya_Bowie.jpeg"),
 	"knife": preload("res://assets/ui/icons/fairbairn_sykes.png"),
 	"torch": preload("res://assets/ui/inventory/torch.png"),
+	"crowbar": preload("res://assets/ui/inventory/crowbar.png"),
 }
 const SOURCE_SIZE := Vector2(2048, 1152)
 const STORY_RECT := Rect2(874, 24, 794, 135)
@@ -255,6 +256,7 @@ func _refresh_data() -> void:
 		previous_firearm = firearm
 		previous_accessory = accessory
 		weapon_nameplate.texture = EQUIPPED_NAMEPLATES[choice] if firearm else ACCESSORY_ART.get(accessory)
+		weapon_nameplate.material = preload("res://assets/ui/inventory/green_screen.tres") if not firearm and accessory == "stiletto" else null
 		_update_quick_slots()
 
 func _update_quick_slots() -> void:
@@ -264,6 +266,7 @@ func _update_quick_slots() -> void:
 		var assigned: bool = equipment_slot >= 0 and bool(encounter.unlocked[equipment_slot])
 		var missing: bool = equipment_slot in encounter.missing_guns
 		b.texture_normal = QUICK_ART[equipment_slot] if assigned else null
+		b.material = preload("res://assets/ui/inventory/green_screen.tres") if equipment_slot == 1 else null
 		b.disabled = not assigned or missing
 		var name_value: String = encounter.KIT[equipment_slot].name if assigned else "Empty"
 		b.tooltip_text = "%d · %s%s" % [i + 1, name_value, " · Missing" if missing else ""]

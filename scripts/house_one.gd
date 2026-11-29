@@ -91,7 +91,7 @@ func make_hud() -> void:
 		"02  /  THE BARRICADED HOUSE",
 		"Find the occupied house and check on the family at the front gate.",
 		"",
-		"WASD MOVE  •  Q RUN  •  E INTERACT  •  X KNIFE  •  I INVENTORY  •  R RELOAD  •  1–4 QUICK SLOTS  •  F FULLSCREEN"
+		"WASD MOVE  •  Q RUN  •  E INTERACT  •  X KNIFE  •  TAB STATS  •  I INVENTORY  •  R RELOAD  •  1–4 QUICK SLOTS  •  F FULLSCREEN"
 	)
 	objective = encounter.ornate_hud.story_objective
 	status = encounter.ornate_hud.story_status
@@ -152,6 +152,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_I: encounter.toggle_inventory()
 		KEY_X: encounter.swipe()
 		KEY_H: encounter.toggle_holster()
+		KEY_G: encounter.throw_brick()
 		KEY_F:
 			var mode := DisplayServer.window_get_mode()
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -182,7 +183,7 @@ func _physics_process(delta: float) -> void:
 	)
 	var low:=crouching
 	var fast:=running and not low
-	var speed:=53.0 if low else (148.0 if fast else 91.0)
+	var speed: float = (53.0 if low else (148.0 if fast else 91.0)) * encounter.profile.walk_scale() * encounter.inventory.tool_weight_scale()
 	var cadence:=1.0
 	if fast and input_vector.length_squared()>0.0:
 		cadence=1.0-0.48*cos((phase+delta/RUN_CYCLE*0.5)*TAU*2.0)

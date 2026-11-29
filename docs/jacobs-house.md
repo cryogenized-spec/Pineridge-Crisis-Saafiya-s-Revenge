@@ -1,8 +1,8 @@
 # Jacobs house encounter
 
-The mission begins behind the last house in Upper Pineridge. Talk to Jacobs with **E**, choose a reply, and take the key. At the Mustang’s driver’s door, **E** opens a separate cabin stash. The Gothic stiletto is an optional pickup, described in the inventory as a good-condition R400 knife from the early 2000s. The cabin also contains cigarettes.
+The mission begins behind the last house in Upper Pineridge. Talk to Jacobs with **E**, choose a reply, and take the key. At the Mustang’s driver’s door, **E** opens a separate cabin stash. The laminate-handle Bowie is an optional pickup. The cabin also contains cigarettes.
 
-Inside the house, hold **Space** when the blue prompt appears and click a sector. **Command** escorts a compliant or sufficiently pressured looter to the pantry. **Intimidate**, **Diplomacy**, and **Bluff** use the visible speech checks. Keep escorted looters in sight and stay nearby. They stop if they lose sight of Saafiya, show a question mark, then may run. Press **E** at the exterior side of the concertina door when they have reached the pantry to close it and turn the key.
+Inside the house, hold **Space** when the blue prompt appears and click a sector. **Command** escorts a compliant or sufficiently pressured looter to the pantry. **Intimidate**, **Diplomacy**, and **Bluff** use the visible speech checks. Keep escorted looters in sight and stay nearby. They stop if they lose sight of Saafiya, show a question mark, then may run. Press **E** at the exterior side of the concertina door once they have reached the pantry, then walk right to close it and turn the key.
 
 The upper floor has four looters. Gunfire downstairs increases pressure and can trigger the alerted scene, which includes the stairwell chair, the wardrobe and its pillowcase, and two looters near the bedroom. Move away from the chair’s landing point or crouch to avoid being knocked back downstairs.
 
@@ -12,4 +12,4 @@ The inventory accepts a knife or flashlight in **Offhand**. Middle click draws o
 
 ## Balance and future work
 
-Open `balance/jacobs_house.tres` in the Godot Inspector to edit struggle gains and decay, timing, awareness and escort thresholds, pressure gains, provisional speech attributes, offhand spread, and critical blood-loss timing. Defaults are defined in `scripts/jacobs_balance.gd`. The three provisional speech attributes are Presence, Composure, and Guile. Character progression, additional flashlight functions, and story consequences for unconsciousness are future work. The current stiletto render is registered to the existing inventory item and can be swapped when updated art is available.
+Open `balance/jacobs_house.tres` in the Godot Inspector to edit struggle gains and decay, timing, awareness and escort thresholds, pressure gains, provisional speech attributes, offhand spread, and critical blood-loss timing. Defaults are defined in `scripts/jacobs_balance.gd`. The three provisional speech attributes are Presence, Composure, and Guile. Character progression, additional flashlight functions, and story consequences for unconsciousness are future work. The Bowie uses the supplied laminate-handle artwork and the existing knife attack animation.

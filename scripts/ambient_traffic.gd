@@ -1,5 +1,8 @@
 extends Node2D
 
+signal vehicle_clip(body: Actor, direction: Vector2)
+signal patrol_hit(car: Dictionary)
+
 const Art := preload("res://scripts/environment_art.gd")
 const Damage := preload("res://scripts/vehicle_damage.gd")
 const Actor := preload("res://scripts/actor.gd")
@@ -20,6 +23,12 @@ var elapsed := 0.0
 var next_spawn := 4.0
 var count := 0
 var horn: AudioStreamPlayer2D
+var road_users: Array[Actor] = []
+var rolls: Array[Dictionary] = []
+var chance := RandomNumberGenerator.new()
+var enable_patrols := false
+var enable_clips := false
+var safe_landing: Callable
 
 func configure(actor: Node2D, first_lane: float, second_lane: float) -> void:
 	avatar = actor
@@ -27,6 +36,8 @@ func configure(actor: Node2D, first_lane: float, second_lane: float) -> void:
 	bottom_lane = second_lane
 
 func _ready() -> void:
+	z_index = 1
+	chance.seed = 7214
 	horn = AudioStreamPlayer2D.new()
 	horn.stream = HORN
 	horn.max_distance = 620
@@ -36,7 +47,7 @@ func _ready() -> void:
 func react_to_gunfire(at: Vector2) -> void:
 	for car in cars:
 		var center: Vector2 = car.pos + CAR_SIZE * 0.5
-		if center.distance_to(at) < ALARM_RANGE:
+		if not car.has("patrol") and center.distance_to(at) < ALARM_RANGE:
 			car.hurrying = true
 	if at.y > top_lane - ALARM_RANGE and at.y < bottom_lane + ALARM_RANGE:
 		next_spawn = maxf(next_spawn, elapsed + 6.0)
@@ -50,21 +61,45 @@ func _process(delta: float) -> void:
 	for i in range(cars.size() - 1, -1, -1):
 		if step_car(cars[i], delta):
 			cars.remove_at(i)
+	advance_rolls(delta)
 	queue_redraw()
 
 func step_car(car: Dictionary, delta: float) -> bool:
 	var cruise: float = car.speed
-	var desired := cruise * (1.9 if car.hurrying else 1.0)
+	var investigate: float = float(car.get("investigate",0.0))
+	if investigate > 0.0:
+		car.investigate = maxf(0.0, investigate - delta)
+	var desired := cruise * (1.9 if car.hurrying else (.74 if investigate > 0.0 else 1.0))
 	car.pace = move_toward(float(car.pace), desired, 240.0 * delta)
 	var current := Rect2(car.pos, CAR_SIZE)
 	var next := Rect2(current.position + Vector2(float(car.direction) * car.pace * delta, 0), CAR_SIZE)
 	var blocked_by_player := is_instance_valid(avatar) and current.merge(next).grow(14.0).has_point(avatar.position)
 	var driver: Actor = car.driver
+	if car.get("deploying", false):
+		return false
 	if int(car.damage.get("hits", 0)) >= STALL_HITS:
 		if is_instance_valid(driver):
 			update_driver(car, current, false, delta)
 		return false
-	if blocked_by_player and not car.hurrying:
+	var crossing: Array[Actor] = []
+	if blocked_by_player and avatar is Actor and avatar.road_pose < 0.0 and avatar.defeat_elapsed < 0.0:
+		crossing.append(avatar)
+	for body in road_users:
+		if is_instance_valid(body) and body.visible and body.down_phase < 0.0 and body.road_pose < 0.0 \
+				and current.merge(next).grow(10).has_point(body.position):
+			crossing.append(body)
+	var needs_brake := false
+	for body in crossing:
+		if car.hurrying and enable_clips and car.pace >= cruise * 1.45:
+			var offered: Dictionary = car.get("clip_seen", {})
+			if not offered.has(body.get_instance_id()):
+				offered[body.get_instance_id()] = chance.randf() < .68
+				car.clip_seen = offered
+			if offered[body.get_instance_id()]:
+				begin_roll(body, car)
+				continue
+		needs_brake = true
+	if blocked_by_player and needs_brake and not car.hurrying:
 		var was: float = car.waiting
 		car.waiting += delta
 		if was < HONK_AFTER and car.waiting >= HONK_AFTER:
@@ -75,8 +110,8 @@ func step_car(car: Dictionary, delta: float) -> bool:
 	elif not blocked_by_player:
 		car.waiting = 0.0
 	if is_instance_valid(driver):
-		update_driver(car, current, blocked_by_player and not car.hurrying, delta)
-	elif not blocked_by_player:
+		update_driver(car, current, needs_brake and not car.hurrying, delta)
+	elif not needs_brake:
 		car.pos = next.position
 	return car.pos.x < -170.0 or car.pos.x > LEVEL_WIDTH + 170.0
 
@@ -122,7 +157,52 @@ func spawn_car() -> void:
 		"driver":null, "damage":{},
 		"model":"security" if count % 5 == 4 else MODELS[count % MODELS.size()]
 	})
+	if enable_patrols and count % 5 in [2, 4]:
+		cars[-1].patrol = "k9" if count % 5 == 4 else "bakkie"
+		cars[-1].model = "security"
 	count += 1
+
+func begin_roll(body: Actor, car: Dictionary) -> void:
+	body.road_pose = 0.0
+	var facing := Vector2(float(car.direction), 0)
+	var origin_z := body.z_index
+	body.z_index = 7
+	rolls.append({"body":body,"car":car,"age":0.0,"side":body.position.y,"facing":facing, "origin_z":origin_z})
+	vehicle_clip.emit(body, facing)
+
+func advance_rolls(delta: float) -> void:
+	for i in range(rolls.size() - 1, -1, -1):
+		var roll := rolls[i]
+		if not is_instance_valid(roll.body):
+			rolls.remove_at(i)
+			continue
+		var body: Actor = roll.body
+		roll.age += delta
+		var phase := clampf(float(roll.age) / .53,0.0,1.0)
+		var bounds := Rect2(roll.car.pos,CAR_SIZE)
+		var direction: Vector2 = roll.facing
+		if phase < 1.0:
+			var lift := sin(phase * PI)
+			var x := bounds.get_center().x + direction.x * lerpf(CAR_SIZE.x * .53, -CAR_SIZE.x * .57,phase)
+			body.position = Vector2(x, lerpf(roll.side,bounds.get_center().y, lift * .6) - lift * 18.0)
+			body.scale = Vector2.ONE * (1.0 + lift * .26)
+			body.rotation = direction.x * phase * TAU * .86
+		else:
+			if body.z_index == 7:
+				var landing := bounds.get_center() - direction * (CAR_SIZE.x * .5 + 18.0)
+				if not safe_landing.is_valid() or not safe_landing.call(landing,6.0):
+					body.position = landing
+				body.z_index = 0
+				body.scale = Vector2.ONE
+				body.rotation = 0.0
+			if roll.age >= 1.65:
+				body.road_pose = -1.0
+				body.z_index = 0 if body.defeat_elapsed >= 0.0 or body.down_phase >= 0.0 else int(roll.origin_z)
+				body.queue_redraw()
+				rolls.remove_at(i)
+				continue
+		body.road_pose = phase
+		body.queue_redraw()
 
 func blocked(p: Vector2, radius: float = 7.0) -> bool:
 	for car in cars:
@@ -135,6 +215,8 @@ func impact_vehicle(contact: Vector2, heading: Vector2, aim: Vector2) -> Vector2
 		var hit := Damage.impact(Rect2(car.pos, CAR_SIZE), car.model, car.direction,
 			contact, heading, aim, car.damage)
 		if hit.is_finite():
+			if car.has("patrol") and not car.get("deploying", false):
+				patrol_hit.emit(car)
 			queue_redraw()
 			return hit
 	return Damage.MISS
@@ -142,8 +224,25 @@ func impact_vehicle(contact: Vector2, heading: Vector2, aim: Vector2) -> Vector2
 func _draw() -> void:
 	for car in cars:
 		var bounds := Rect2(car.pos, CAR_SIZE)
-		Art.vehicle(self, bounds, car.model, car.direction)
+		Art.vehicle(self, bounds, "police_" + str(car.patrol) if car.has("patrol") else car.model, car.direction)
 		Damage.draw(self, bounds, car.model, car.direction, car.damage)
+		if car.has("patrol"):
+			var center := bounds.get_center()
+			draw_rect(Rect2(center + Vector2(-15,-8), Vector2(30,16)),Color("#6f8c9f"))
+			draw_line(center + Vector2(-9, -10), center + Vector2(9, -10), Color("#524e63"),4)
+			draw_circle(center + Vector2(-7,-10),2.4,Color("#db6b84"))
+			draw_circle(center + Vector2(7,-10),2.4,Color("#65c0ff"))
+			if car.get("investigate",0.0) > 0.0:
+				draw_string(ThemeDB.fallback_font,center + Vector2(-4,-27),"?",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#ead6b5"))
+			if car.patrol == "k9":
+				draw_string(ThemeDB.fallback_font,center+Vector2(-6,3),"K9",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#1f2b38"))
+			if car.get("deploying",false):
+				for side in [-1,1]:
+					var pivot := center + Vector2(float(car.direction)*7, side*21)
+					draw_line(pivot,pivot+Vector2(-10,side*12),Color("#a4bac6"),5,true)
+					if car.patrol == "k9" and car.get("rear_open",false):
+						var rear := pivot - Vector2(car.direction*25,0)
+						draw_line(rear,rear+Vector2(-11,side*12),Color("#7997aa"),5,true)
 		if int(car.damage.get("hits", 0)) >= STALL_HITS:
 			Damage.draw_vapor(self, bounds, car.direction, elapsed)
 		var driver: Actor = car.driver

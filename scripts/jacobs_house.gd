@@ -76,6 +76,7 @@ var grab_guard := 0.0
 var escape_shot: Dictionary = {}
 var finishing_shot: Dictionary = {}
 var pantry_locked := false
+var pantry_grip := false
 var door_span := .18
 var downstairs_noise := 0
 var upstairs_alert := false
@@ -210,6 +211,7 @@ func interact() -> bool:
 	return true
 
 func change_floor(next_floor: int, point: Vector2) -> void:
+	pantry_grip = false
 	if next_floor != 2:
 		flying_chair = {}
 	floor_number = next_floor
@@ -309,6 +311,8 @@ func floor_blocked(point: Vector2, floor_id: int, radius: float) -> bool:
 	return false
 
 func objective() -> String:
+	if pantry_grip:
+		return "Hold the door and walk right to pull it shut  ·  E release"
 	if not quest_notice.is_empty():
 		return quest_notice
 	if indoors() and not find_subdued(get_global_mouse_position()).is_empty():
@@ -317,7 +321,7 @@ func objective() -> String:
 	var local := point - VIEW.position
 	if floor_number == 1:
 		if local.distance_to(PANTRY_DOOR) <= 32.0 and local.y >= PANTRY_DOOR.y - 5.0:
-			return "E  ·  Unlock the pantry" if pantry_locked else "E  ·  Fold and lock the pantry door"
+			return "E  ·  Unlock the pantry" if pantry_locked else "E  ·  Grip the pantry door"
 		if local.distance_to(ENTRY) <= 27:
 			return "E  ·  Front door to Upper Pineridge"
 		if local.distance_to(PATIO_EXIT) <= 26:
@@ -355,7 +359,8 @@ func _process(delta: float) -> void:
 		if distance < 48.0 or (distance < 200.0 and battle.stage_trace(OWNER_AT, hero.position) == hero.position):
 			resident.animate(delta, Vector2.ZERO, (hero.position - OWNER_AT).angle())
 		return
-	door_span = move_toward(door_span, 1.0 if pantry_locked else .18, delta * 4.0)
+	if not pantry_grip:
+		door_span = move_toward(door_span, 1.0 if pantry_locked else .18, delta * 4.0)
 	grab_guard = maxf(0.0, grab_guard - delta)
 	struggle.advance(delta)
 	var ready := not struggle.active() and battle.player_hp > 0 and not dialogue.open and not battle.inventory_open() and stagger_time <= 0.0
@@ -828,10 +833,10 @@ func open_actions() -> bool:
 func action_scores(looter: Dictionary) -> Array[Dictionary]:
 	var resolve: int = looter.resolve + (BALANCE.hostile_resolve_bonus if looter.state in ["rushing", "armed"] else 0)
 	var willing: bool = looter.state in ["pleading", "waiting", "escorted", "pantry_wait"]
-	var obeys: bool = looter.state in ["waiting", "escorted", "pantry_wait"] or float(looter.nerve) >= BALANCE.command_pressure
-	var presence := BALANCE.presence + (BALANCE.visible_firearm_bonus if weapon_ready() else 0)
-	var composure := BALANCE.composure + (BALANCE.cooperative_bonus if willing else 0) - (BALANCE.composure_gunfire_penalty if shots_inside > 0 else 0)
-	var guile := BALANCE.guile + (BALANCE.bluff_quiet_bonus if shots_inside == 0 else 0)
+	var obeys: bool = looter.state in ["waiting", "escorted", "pantry_wait"] or float(looter.nerve) + battle.profile.score(1) - 3 >= BALANCE.command_pressure
+	var presence := battle.profile.score(0) + BALANCE.presence - 3 + (BALANCE.visible_firearm_bonus if weapon_ready() else 0)
+	var composure := battle.profile.score(2) + BALANCE.composure - 3 + (BALANCE.cooperative_bonus if willing else 0) - (BALANCE.composure_gunfire_penalty if shots_inside > 0 else 0)
+	var guile := battle.profile.score(3) + BALANCE.guile - 2 + (BALANCE.bluff_quiet_bonus if shots_inside == 0 else 0)
 	var command_detail := "Pantry · pressure %d/%d" % [int(looter.nerve), int(BALANCE.command_pressure)]
 	return [
 		{"enabled":true, "passed":presence >= resolve, "detail":"Presence  %d / %d" % [presence, resolve]},
@@ -859,8 +864,15 @@ func choose_action(sector: int) -> void:
 			notify("They hesitate. Build pressure or talk them down.")
 		else:
 			target.feedback.show_caption("Stay back!", 2.4)
+			if sector == 0:
+				set_behaviour(target, "rushing", Condition.ACTIVE)
+			elif sector == 3:
+				target.feedback.show_alert("?")
 			notify("%s check failed." % Wheel.LABELS[sector])
 		return
+	if not target.get("speech_reward", false):
+		target.speech_reward = true
+		battle.profile.record_check(sector)
 	if sector == 1:
 		settle_looter(target)
 		set_behaviour(target, "escorted", Condition.COMPLIANT)
@@ -913,30 +925,39 @@ func draw_pantry_door() -> void:
 		draw_arc(lock + Vector2(3, 3), 3.6, 0, TAU, 14, GOLD, 1.1, true)
 
 func operate_pantry() -> void:
-	if not pantry_locked:
-		var held := 0
-		for looter in looters:
-			if looter.state == "escorted":
-				notify("Someone is still on the way to the pantry.")
-				return
-			if looter.state == "pantry_wait" and PANTRY.has_point(looter.body.position - VIEW.position):
-				held += 1
-		if held == 0:
-			notify("Command a looter into the pantry first.")
-			return
-		pantry_locked = true
-		for looter in looters:
-			if looter.state == "pantry_wait":
-				set_behaviour(looter, "confined", Condition.RESTRAINED)
-		notify("Pantry locked · %d secured. The key is in the lock." % held)
-	else:
+	if pantry_grip:
+		pantry_grip = false
+		return
+	if pantry_locked:
 		pantry_locked = false
 		for looter in looters:
 			if looter.state == "confined":
 				set_behaviour(looter, "pantry_wait", Condition.COMPLIANT)
 				looter.unwatched = 0.0
+		floor_paths[1] = make_paths(1)
 		notify("Pantry unlocked. Stay close to keep them there.")
+		return
+	for looter in looters:
+		if looter.state == "escorted":
+			notify("Someone is still on the way to the pantry.")
+			return
+	pantry_grip = true
+
+func slide_pantry(sideways: float) -> void:
+	if not pantry_grip:
+		return
+	door_span = clampf(door_span + sideways / 59.0,.18,1.0)
+	if door_span < 1.0:
+		return
+	pantry_grip = false
+	pantry_locked = true
+	var held := 0
+	for looter in looters:
+		if looter.state == "pantry_wait" and PANTRY.has_point(looter.body.position - VIEW.position):
+			set_behaviour(looter,"confined",Condition.RESTRAINED)
+			held += 1
 	floor_paths[1] = make_paths(1)
+	notify("Pantry locked · %d secured. The key is in the lock." % held)
 
 func transfer_looter(looter: Dictionary, destination_floor: int, at: Vector2) -> void:
 	looter.house_floor = destination_floor

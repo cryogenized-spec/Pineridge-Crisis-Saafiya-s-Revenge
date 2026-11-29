@@ -74,7 +74,7 @@ func make_hud() -> void:
 		"03  /  MALL APPROACH",
 		"Explore the street · reach the east marker",
 		"",
-		"WASD MOVE  •  Q RUN  •  C CROUCH  •  E INTERACT  •  X KNIFE  •  I INVENTORY  •  R RELOAD  •  1–4 QUICK SLOTS  •  F FULLSCREEN"
+		"WASD MOVE  •  Q RUN  •  C CROUCH  •  E INTERACT  •  X KNIFE  •  TAB STATS  •  I INVENTORY  •  R RELOAD  •  1–4 QUICK SLOTS  •  F FULLSCREEN"
 	)
 	objective = encounters.ornate_hud.story_objective
 	status = encounters.ornate_hud.story_status
@@ -115,6 +115,7 @@ func _unhandled_key_input(event:InputEvent) -> void:
 			KEY_I: encounters.toggle_inventory()
 			KEY_X: encounters.swipe()
 			KEY_H: encounters.toggle_holster()
+			KEY_G: encounters.throw_brick()
 			KEY_E:
 				if encounters.open_nearby_loot():
 					return
@@ -138,7 +139,7 @@ func _physics_process(delta:float) -> void:
 		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
 	var low := crouch_enabled
 	var running := run_enabled and not low
-	var speed:=53.0 if low else (148.0 if running else 91.0)
+	var speed: float = (53.0 if low else (148.0 if running else 91.0)) * encounters.profile.walk_scale() * encounters.inventory.tool_weight_scale()
 	# Two gentle footfall pulses per gait cycle; mean multiplier remains 1.
 	# A positive minimum preserves responsiveness through each footfall.
 	var cadence := 1.0

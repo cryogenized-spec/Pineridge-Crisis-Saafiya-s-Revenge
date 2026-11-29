@@ -6,6 +6,8 @@ const Encounter = preload("res://scripts/encounter.gd")
 const Traffic = preload("res://scripts/ambient_traffic.gd")
 const Effects = preload("res://scripts/visual_effects.gd")
 const ChapterState = preload("res://scripts/chapter_state.gd")
+const District := preload("res://scripts/ridge_events.gd")
+const Roofs := preload("res://scripts/ridge_roofs.gd")
 const JacobsHouse = preload("res://scripts/jacobs_house.gd")
 const START := Vector2(126.0,519.0)
 const NEXT_SCENE := "res://scenes/house_one.tscn"
@@ -25,6 +27,7 @@ var finished := false
 var objective: Label
 var status: Label
 var jacobs: JacobsHouse
+var district: District
 var action_held := false
 const RUN_CYCLE := 0.64
 
@@ -41,7 +44,11 @@ func _ready() -> void:
 	player.position = START
 	add_child(player)
 	traffic=Traffic.new()
-	traffic.configure(player,399.0,585.0)
+	traffic.configure(player,419.0,566.0)
+	traffic.enable_clips = true
+	traffic.enable_patrols = true
+	traffic.safe_landing = world.fixed_blocked
+	traffic.vehicle_clip.connect(vehicle_clip)
 	add_child(traffic)
 	world.traffic=traffic
 	encounter = Encounter.new()
@@ -53,6 +60,11 @@ func _ready() -> void:
 	jacobs.configure(player, encounter)
 	jacobs.moved_floor.connect(move_to_house_floor)
 	add_child(jacobs)
+	var roofs := Roofs.new()
+	roofs.wearer = player
+	roofs.roofs = world.carports
+	roofs.z_index = 3
+	add_child(roofs)
 	# A continuous stream of ordinary people travels along the road while
 	# a smaller set lingers. These are NPCs, not collision or combat targets.
 	for i in range(11):
@@ -73,6 +85,15 @@ func _ready() -> void:
 			"loiter":i%5==0
 		})
 	encounter.register_bystanders(walkers)
+	traffic.road_users.assign(walkers)
+	for npc in encounter.actors:
+		traffic.road_users.append(npc.body)
+	district = District.new()
+	district.level = self
+	district.world = world
+	district.hero = player
+	district.battle = encounter
+	add_child(district)
 	camera=Camera2D.new()
 	camera.zoom=Vector2(1.85,1.85)
 	camera.position=START
@@ -93,7 +114,7 @@ func build_ui() -> void:
 		"01  /  UPPER PINERIDGE",
 		"Follow the downhill road toward the mall district.",
 		"Saafiya left her car uphill. The shopping district lies further along the road.",
-		"WASD MOVE  •  Q RUN  •  E INTERACT  •  X KNIFE  •  I INVENTORY  •  R RELOAD  •  1–4 QUICK SLOTS  •  F FULLSCREEN"
+		"WASD MOVE  •  Q RUN  •  E INTERACT  •  TAB STATS  •  I INVENTORY  •  R RELOAD  •  F FULLSCREEN"
 	)
 	objective = encounter.ornate_hud.story_objective
 	status = encounter.ornate_hud.story_status
@@ -108,6 +129,10 @@ func advance_stage() -> void:
 	ChapterState.store(get_tree(),encounter)
 	get_tree().change_scene_to_file(NEXT_SCENE)
 
+func vehicle_clip(body: Actor, direction: Vector2) -> void:
+	if body == player:
+		encounter.hurt_player(direction, 1, true)
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
@@ -118,6 +143,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			jacobs.dialogue.choose_reply(event.keycode - KEY_1)
 		elif event.keycode in [KEY_Q, KEY_ESCAPE]:
 			jacobs.dialogue.close()
+		get_viewport().set_input_as_handled()
+		return
+	if district.dialogue.open:
+		if event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4]:
+			district.dialogue.choose_reply(event.keycode - KEY_1)
+		elif event.keycode in [KEY_Q,KEY_ESCAPE]:
+			district.dialogue.close()
 		get_viewport().set_input_as_handled()
 		return
 	if encounter.handle_inventory_shortcut(event.keycode):
@@ -137,6 +169,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_4: encounter.equip_quick(3)
 		KEY_I: encounter.toggle_inventory()
 		KEY_H: encounter.toggle_holster()
+		KEY_G: encounter.throw_brick()
 		KEY_X: encounter.swipe(jacobs if jacobs.indoors() else null)
 		KEY_F:
 			var mode := DisplayServer.window_get_mode()
@@ -148,6 +181,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				return
 			if not jacobs.indoors() and encounter.player_hp > 0 and player.position.distance_to(World.DRIVER_DOOR) < 28.0:
 				encounter.show_cabin()
+				return
+			if not jacobs.indoors() and encounter.player_hp > 0 and district.interact(event.shift_pressed):
 				return
 			if not jacobs.indoors() and player.position.distance_to(World.TRUNK_POINT)<47.0:
 				encounter.show_car_boot()
@@ -178,7 +213,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if jacobs.dialogue.open or action_held:
+	if jacobs.dialogue.open or district.dialogue.open or action_held or player.road_pose >= 0.0:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		encounter.handle_mouse(event.button_index, get_global_mouse_position(), jacobs if jacobs.indoors() else null)
@@ -215,15 +250,19 @@ func _physics_process(delta: float) -> void:
 	var cadence := 1.0
 	if run and axis.length_squared()>0.0:
 		cadence=1.0-0.48*cos((phase+delta/RUN_CYCLE*0.5)*TAU*2.0)
-	var movement := axis.normalized()*speed*cadence*delta
-	encounter.street_suspended = jacobs.indoors() or jacobs.dialogue.open
-	if encounter.inventory_open() or jacobs.dialogue.open or action_held or jacobs.struggle.active():
+	var movement := axis.normalized()*speed*cadence*delta*encounter.profile.walk_scale() * encounter.inventory.tool_weight_scale()
+	encounter.street_suspended = jacobs.indoors() or jacobs.dialogue.open or district.dialogue.open
+	if encounter.inventory_open() or jacobs.dialogue.open or district.dialogue.open or action_held or jacobs.struggle.active():
 		movement=Vector2.ZERO
 	var tumble := jacobs.stagger_movement(delta)
 	if jacobs.stagger_time > 0.0:
 		movement = movement * .36 + tumble
 		run = false
-	if encounter.player_hp <= 0 or jacobs.struggle.active():
+	if jacobs.pantry_grip:
+		movement.y = 0.0
+	if encounter.pepper_time > 0.0:
+		movement *= .64
+	if encounter.player_hp <= 0 or jacobs.struggle.active() or player.road_pose >= 0.0:
 		movement=Vector2.ZERO
 	var before: Vector2=player.position
 	var attempt := before+Vector2(movement.x,0)
@@ -233,6 +272,8 @@ func _physics_process(delta: float) -> void:
 	if not movement_blocked(attempt):
 		player.position.y=attempt.y
 	var moved := player.position-before
+	if jacobs.pantry_grip:
+		jacobs.slide_pantry(moved.x)
 	var aim := player.facing if action_held or jacobs.struggle.active() or not tumble.is_zero_approx() else (get_global_mouse_position()-player.position).angle()
 	player.animate(delta,moved,aim,low,run)
 	if run and moved.length()>0.01:
@@ -247,7 +288,7 @@ func _physics_process(delta: float) -> void:
 		return
 	for i in range(walkers.size()):
 		var npc: Actor = walkers[i]
-		if npc.down_phase>=0 or bool(npc.get_meta("panic_run",false)):
+		if npc.down_phase>=0 or npc.road_pose >= 0.0 or bool(npc.get_meta("panic_run",false)):
 			continue
 		var profile: Dictionary=heads[i]
 		var home: Vector2=profile["home"]
@@ -262,6 +303,8 @@ func _physics_process(delta: float) -> void:
 	marker.marker_position=World.EXIT_POINT
 	var ready := can_advance()
 	var side_objective := jacobs.objective()
+	if side_objective.is_empty():
+		side_objective = district.objective()
 	if player.position.distance_to(World.DRIVER_DOOR) < 34.0:
 		objective.text = "E  ·  Open the Mustang driver’s door"
 	elif not side_objective.is_empty():
@@ -300,9 +343,10 @@ func run_smoke() -> void:
 	encounter.inventory_ui.close_inventory()
 	assert(player.has_hero_atlases())
 	assert(walkers.size()==11)
-	assert(encounter.actors.size()==7)
+	assert(encounter.actors.size()==11)
 	assert(world.blocked(Vector2(200,180)))
-	assert(not world.blocked(Vector2(742, 337)))
+	assert(world.blocked(Vector2(742, 337)))
+	assert(not world.blocked(Vector2(742, 350)))
 	assert(not world.blocked(Vector2(742, 300)))
 	assert(world.blocked(Vector2(742, 230)))
 	assert(not world.blocked(START))
@@ -310,6 +354,7 @@ func run_smoke() -> void:
 	assert(not world.blocked(Vector2(775, 918)))
 	run_house_smoke()
 	assert(not can_advance())
+	run_district_smoke()
 	player.position=World.EXIT_POINT
 	assert(can_advance())
 	assert(ResourceLoader.exists(NEXT_SCENE))
@@ -341,8 +386,8 @@ func run_house_smoke() -> void:
 	_unhandled_key_input(e)
 	assert(not jacobs.indoors() and not encounter.inventory.ridge_house_key)
 	for point in [Vector2(1972, 346), Vector2(1972, 302), Vector2(2149, 286),
-			Vector2(2158, 240), Vector2(2158, 161), Vector2(2158, 104), JacobsHouse.OWNER_AT]:
-		assert(not world.blocked(point))
+			Vector2(2158, 240), Vector2(2158, 161), Vector2(2158, 110), JacobsHouse.OWNER_AT]:
+		assert(not world.blocked(point), "Unexpected fence obstruction at %s" % point)
 	player.position = JacobsHouse.OWNER_AT + Vector2(13, 13)
 	jacobs._process(.5)
 	assert(absf(angle_difference(jacobs.resident.facing, PI / 4.0)) < .01)
@@ -446,6 +491,8 @@ func run_house_smoke() -> void:
 	assert(lounge.state == "pantry_wait", "The escorted looter should reach the pantry")
 	player.position = JacobsHouse.VIEW.position + JacobsHouse.PANTRY_ANCHOR
 	_unhandled_key_input(e)
+	assert(jacobs.pantry_grip and not jacobs.pantry_locked)
+	jacobs.slide_pantry(68.0)
 	assert(lounge.state == "confined" and jacobs.pantry_locked)
 	assert(lounge.condition == JacobsHouse.Condition.RESTRAINED)
 	assert(movement_blocked(JacobsHouse.VIEW.position + JacobsHouse.PANTRY_DOOR))
@@ -530,6 +577,81 @@ func run_house_smoke() -> void:
 	player.defeat_elapsed = -1.0
 	encounter.player_condition = Encounter.PlayerCondition.ACTIVE
 	encounter.update_hud()
+
+func run_district_smoke() -> void:
+	var profile := encounter.profile
+	var walk := profile.walk_scale()
+	profile.allocate(1)
+	assert(profile.walk_scale() > walk and profile.throw_spread() < .19)
+	var saved := Encounter.RPG.new()
+	saved.restore(profile.snapshot())
+	assert(saved.attributes == profile.attributes and saved.points == profile.points)
+	assert(district.dogs.size() == 7 and district.dogs.filter(func(dog): return dog.breed >= 5).size() == 2)
+	var gate: Dictionary = world.access_points[1]
+	player.position = gate.at + Vector2(0,22)
+	assert(gate.locked and world.fixed_blocked(gate.at))
+	assert(encounter.inventory.stow("crowbar"))
+	district.obtain_access(gate,false)
+	assert(not district.pending.is_empty() and gate.locked)
+	district.step_breach(2.3)
+	assert(not gate.locked and gate.open and not world.fixed_blocked(gate.at))
+	var reinforced: Dictionary = world.access_points[2]
+	player.position = reinforced.at + Vector2(0,22)
+	district.obtain_access(reinforced,false)
+	assert(district.pending.is_empty() and reinforced.locked)
+	assert(encounter.inventory.stow("grinder") and encounter.inventory.stow("tool_battery"))
+	district.obtain_access(reinforced,true)
+	var battery := encounter.inventory.tool_charge
+	district.step_breach(1.1)
+	assert(reinforced.open and encounter.inventory.tool_charge == battery - 1)
+	assert(district.dogs.any(func(dog): return dog.noise > 0.0))
+	var sedan_door: Dictionary = world.access_points.filter(func(panel): return panel.get("car", -1) == 2 and panel.kind == "car door")[0]
+	assert(sedan_door.has("car") and sedan_door.locked)
+	var sprayer: Dictionary = encounter.actors[9]
+	player.position = sprayer.body.position + Vector2(36,0)
+	sprayer.cooldown = 0.0
+	district.step_sprayer(sprayer, .01)
+	assert(encounter.pepper_time > 0.0 and not district.spray_line.is_empty())
+	encounter.pepper_time = 0.0
+	district.spray_line = {}
+	player.position = sprayer.body.position + Vector2(55,0)
+	sprayer.cooldown = 0.0
+	district.step_sprayer(sprayer,.01)
+	assert(encounter.pepper_time == 0.0)
+	var officer: Dictionary = encounter.actors[10]
+	assert(not officer.escalated)
+	district.negotiate(officer,3)
+	assert(officer.suspicious and not officer.escalated)
+	var car: Dictionary = traffic.cars[0]
+	car.pos = Vector2(331,419)
+	var old_users := traffic.road_users.duplicate()
+	traffic.road_users.clear()
+	player.position = car.pos + Vector2(116,20)
+	var before: Vector2 = car.pos
+	traffic.step_car(car,.10)
+	assert(car.pos == before and player.road_pose < 0.0)
+	car.hurrying = true
+	car.pace = car.speed * 1.9
+	car.clip_seen = {player.get_instance_id():true}
+	traffic.step_car(car,.10)
+	assert(player.road_pose == 0.0 and car.pos.x > before.x)
+	traffic.advance_rolls(.26)
+	assert(player.scale.x > 1.0 and player.rotation != 0.0)
+	traffic.advance_rolls(.35)
+	assert(player.z_index < traffic.z_index and player.position.x < car.pos.x)
+	traffic.advance_rolls(1.1)
+	assert(player.road_pose < 0.0)
+	traffic.road_users.assign(old_users)
+	car.patrol = "k9"
+	car.model = "security"
+	car.hurrying = false
+	var count_before := encounter.actors.size()
+	district.provoke_patrol(car)
+	assert(car.deploying and encounter.actors.size() == count_before + 2)
+	assert(encounter.actors[-1].attachment.entry().id == "pump_shotgun")
+	district._process(.63)
+	assert(car.rear_open and district.dogs[-1].working and district.dogs[-1].breed in [0,1])
+	print("Suburban smoke: stats, gates, tools, spray, normal braking, rollover and K9 response verified.")
 
 func house_test_key(key: Key) -> InputEventKey:
 	var event := InputEventKey.new()

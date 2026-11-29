@@ -2,7 +2,7 @@ extends CanvasLayer
 ## Paired portrait dialogue for the optional house story.
 const HERO := preload("res://assets/ui/jacobs_house/saafiya.png")
 const WIDTH := 1164
-const HEIGHT := 350
+const HEIGHT := 391
 const PHOTO_SIZE := Vector2(218, 251)
 
 var open := false
@@ -52,7 +52,7 @@ func _ready() -> void:
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	next_button = make_button(Rect2(262, 276, 413, 45), advance)
 	close_button = make_button(Rect2(687, 276, 210, 45), close)
-	for i in range(3):
+	for i in range(4):
 		reply_buttons.append(make_button(Rect2(262, 184 + 46 * i, 413, 41), choose_reply.bind(i)))
 	shade.hide()
 
