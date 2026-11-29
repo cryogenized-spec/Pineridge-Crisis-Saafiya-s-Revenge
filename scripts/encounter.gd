@@ -14,6 +14,8 @@ const InventoryModel = preload("res://scripts/inventory_model.gd")
 const InventoryPanel = preload("res://scripts/inventory_panel.gd")
 const OrnateHud = preload("res://scripts/saafiya_hud.gd")
 const SpriteKitReview := preload("res://scenes/sprite_kit_review.tscn")
+const BALANCE := preload("res://balance/jacobs_house.tres")
+
 const KIT := [
 	{"name":"Beretta 84FS","size":13,"interval":0.24,"travel":2400.0},
 	{"name":"CZ 75 P-07","size":12,"interval":0.31,"travel":2200.0},
@@ -96,7 +98,8 @@ var offhand_drawn := false
 var torch_lit := false
 var holstered := false
 var missing_guns: Array[int] = []
-var knocked_out := false
+enum PlayerCondition { ACTIVE, UNCONSCIOUS, DEAD }
+var player_condition := PlayerCondition.ACTIVE
 var smoke_test := false
 var level_id := "feeder"
 var ornate_hud
@@ -365,10 +368,13 @@ func update_hud() -> void:
 	if not is_instance_valid(ornate_hud):
 		return
 	var message := ""
+	var unconscious: bool = player_hp <= 0 and avatar.defeat_elapsed >= Actor.DEFEAT_DURATION \
+		and player_condition == PlayerCondition.UNCONSCIOUS
+	ornate_hud.show_knockout(unconscious)
 	if finished:
 		message = "ROUTE COMPLETE\nEsc to restart"
-	elif player_hp <= 0 and avatar.defeat_elapsed >= Actor.DEFEAT_DURATION:
-		message = ("SAAFIYA KNOCKED OUT" if knocked_out else "SAAFIYA DOWN") + "\nPress R to restart"
+	elif player_hp <= 0 and avatar.defeat_elapsed >= Actor.DEFEAT_DURATION and not unconscious:
+		message = "SAAFIYA DOWN\nPress R to restart"
 	ornate_hud.show_encounter_notice(message)
 
 func set_phase(next: int) -> void:
@@ -448,8 +454,9 @@ func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> vo
 	var heading := (aim - avatar.position).normalized()
 	if heading.length_squared() < 0.01:
 		heading=Vector2.RIGHT
-	if offhand_drawn and slot != 2 and not inventory.item_for_slot("Offhand").is_empty():
-		heading = heading.rotated(rng.randf_range(-.10, .10))
+	var spread := offhand_spread()
+	if spread > 0.0:
+		heading = heading.rotated(rng.randf_range(-spread, spread))
 		aim = avatar.position + heading * avatar.position.distance_to(aim)
 	var decals := stage_decals
 	if room == null:
@@ -494,6 +501,14 @@ func swipe(room: Node2D = null, subdued: Dictionary = {}) -> bool:
 	avatar.play_gesture(HERO_SWIPE, .42, heading)
 	cooldown = .55
 	return true
+
+func offhand_spread() -> float:
+	if not offhand_drawn or slot == 2:
+		return 0.0
+	match inventory.item_for_slot("Offhand"):
+		"knife", "stiletto": return deg_to_rad(BALANCE.pistol_knife_spread_degrees)
+		"torch": return deg_to_rad(BALANCE.pistol_torch_spread_degrees)
+	return 0.0
 
 func has_firearm() -> bool:
 	return not holstered and unlocked[slot] and not slot in missing_guns
@@ -614,7 +629,7 @@ func register_character_impact(feedback: Node2D) -> void:
 	var local := Vector2(rng.randf_range(-4.8,4.8),rng.randf_range(-4.8,4.8))
 	feedback.register_impact(local,rng.randf_range(0.7,1.55))
 
-func begin_collapse(target: Dictionary) -> void:
+func begin_collapse(target: Dictionary, pool_strength: float = 1.0) -> void:
 	var body: Actor = target["body"]
 	var style := posmod(int(target.get("fall_variant", 0)), Actor.COLLAPSE_NAMES.size())
 	target["fall_clock"] = 0.0
@@ -624,7 +639,9 @@ func begin_collapse(target: Dictionary) -> void:
 	var rest_offset: Vector2 = [lean * 3.0, -lean * 3.0, lean.orthogonal() * 3.0,
 		-lean.orthogonal() * 3.0, lean * 2.0, -lean * 2.0][style]
 	var decals: GroundDecals = target.get("decals", stage_decals)
-	decals.pool(body.global_position + rest_offset, body.collapse_facing, float(target["fall_duration"]) * 0.55)
+	if pool_strength > 0.0:
+		decals.pool(body.global_position + rest_offset, body.collapse_facing,
+			float(target["fall_duration"]) * 0.55, pool_strength)
 
 func advance_collapse(target: Dictionary, delta: float) -> void:
 	var body: Actor = target["body"]
@@ -732,11 +749,14 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 	decals.impact(target["body"].global_position, direction, 1.14 if int(target["hp"]) <= 0 else 0.82)
 	if int(target["hp"]) <= 0:
 		target["down"]=true
+		var on_collapse: Callable = target.get("on_collapse", Callable())
+		if on_collapse.is_valid():
+			on_collapse.call(target, false)
 		target["attachment"].visible=false
-		begin_collapse(target)
+		begin_collapse(target, .46 if target.get("subdued", false) else 1.0)
 		defeated+=1
 		var kind: String = target.kind
-		if player_credit and kind not in ["rifle", "machete"]:
+		if player_credit and not target.get("subdued", false) and kind not in ["rifle", "machete"]:
 			looter_takedowns += 1
 		var item := "knife" if kind == "machete" else kind
 		var items: Array[Dictionary] = []
@@ -767,6 +787,20 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 		audio.play_cue("reaction")
 	update_hud()
 
+func knock_enemy_out(target: Dictionary) -> void:
+	if target.down:
+		return
+	target.down = true
+	var on_collapse: Callable = target.get("on_collapse", Callable())
+	if on_collapse.is_valid():
+		on_collapse.call(target, true)
+	target.attachment.hide()
+	begin_collapse(target, 0.0)
+	if int(target.get("stolen", -1)) >= 0:
+		place_confiscated_gun(int(target.stolen), target.body.position, int(target.house_floor))
+		target.stolen = -1
+	target.feedback.show_caption("Unconscious", 2.3)
+
 func hurt_player(direction: Vector2 = Vector2.ZERO, damage: int = 1, nonlethal: bool = false, room_decals: GroundDecals = null) -> bool:
 	if player_invincible > 0.0 or player_hp <= 0:
 		return false
@@ -777,7 +811,7 @@ func hurt_player(direction: Vector2 = Vector2.ZERO, damage: int = 1, nonlethal: 
 		decals.impact(avatar.global_position, direction, 0.78)
 	audio.play_cue("reaction")
 	if player_hp <= 0:
-		knocked_out = nonlethal
+		player_condition = PlayerCondition.UNCONSCIOUS if nonlethal else PlayerCondition.DEAD
 		avatar.start_defeat()
 		avatar.modulate = Color.WHITE
 		held_visual.hide()
