@@ -358,8 +358,20 @@ func provoke_patrol(car: Dictionary) -> void:
 	car.release = .60
 	patrols.append(car)
 	var center: Vector2 = car.pos + Vector2(54,21)
+	var shell := Rect2(car.pos, Vector2(108,43)).grow(2.0)
+	for actor in level.traffic.road_users:
+		if not actor.visible or actor.down_phase >= 0.0 or actor.road_pose >= 0.0 or not shell.has_point(actor.position):
+			continue
+		var side := -1.0 if actor.position.y < center.y else 1.0
+		var beside := Vector2(actor.position.x, center.y + side * 37.0)
+		if not world.fixed_blocked(beside, 6.0):
+			actor.position = beside
 	for i in range(2):
-		var officer := add_npc(center + Vector2(13-27*i,-30 if i==0 else 31),"pistol",[4,9][i],step_police)
+		var gap := Vector2(13-27*i,-38 if i==0 else 38)
+		var position_at := center + gap
+		if world.fixed_blocked(position_at, 6.0):
+			position_at = center + Vector2(70 if i == 0 else -70, gap.y * .4)
+		var officer := add_npc(position_at,"pistol",[4,9][i],step_police)
 		officer.street_police = true
 		officer.escalated = true
 		officer.shotgun = i == 1
