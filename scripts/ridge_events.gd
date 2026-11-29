@@ -1,5 +1,6 @@
 extends Node2D
 
+const Rescue := preload("res://scripts/stefan_rescue.gd")
 const Dog := preload("res://scripts/ridge_dog.gd")
 const Dialogue := preload("res://scripts/house_dialogue.gd")
 const World := preload("res://scripts/upper_ridge_world.gd")
@@ -15,6 +16,7 @@ var world: World
 var hero: Actor
 var battle: Node2D
 var dialogue: Dialogue
+var rescue: Rescue
 var dogs: Array[Dog] = []
 var tools: Array[Dictionary] = []
 var pending: Dictionary = {}
@@ -30,6 +32,9 @@ func _ready() -> void:
 	rng.seed = 809
 	dialogue = Dialogue.new()
 	add_child(dialogue)
+	rescue = Rescue.new()
+	rescue.configure(self, hero, battle)
+	add_child(rescue)
 	for kind in ["crowbar","grinder","tool_battery"]:
 		tools.append({"item":kind,"label":Model.ITEM_NAMES[kind]})
 	var layer := CanvasLayer.new()
@@ -66,6 +71,9 @@ func _ready() -> void:
 			large_breeds.remove_at(pick)
 		var spot := Vector2(bounds.position.x + 57.0 + i * 32.0, fence + (-29.0 if i < World.LOTS.size() else 27.0))
 		add_dog(breed, spot, bounds, fence)
+		if i == World.LOTS.size() + Rescue.LOT_INDEX:
+			dogs[-1].deceased = true
+			dogs[-1].queue_redraw()
 	var sed := World.SILVER_CAR
 	var thief := add_npc(sed.position + Vector2(-15,17), "grinder" if rng.randf() < .30 else "crowbar", 4, step_thief)
 	thief.tool_swapped = false
@@ -104,6 +112,7 @@ func add_npc(point: Vector2, kind: String, look: int, step: Callable) -> Diction
 	return npc
 
 func _process(delta: float) -> void:
+	rescue.tick(delta)
 	var strength := clampf(battle.pepper_time / 2.5,0.0,1.0)
 	var dazed: ShaderMaterial = spray_shade.material
 	dazed.set_shader_parameter("strength",strength * .80)
@@ -169,6 +178,8 @@ func noise_at(point: Vector2) -> void:
 			npc.suspicious = true
 
 func interact(prefer_grinder: bool) -> bool:
+	if rescue.interact():
+		return true
 	if hero.position.distance_to(World.TOOL_BOX) <= 25.0 and not tools.is_empty():
 		battle.inventory_ui.show_loot(tools,take_tool,"ROADSIDE TOOLBOX")
 		return true
@@ -284,6 +295,9 @@ func negotiate(npc: Dictionary, option: int) -> void:
 	level.jacobs.notify("%s passed  ·  %d / %d" % [prompt,score,resolve])
 
 func objective() -> String:
+	var rescue_hint := rescue.objective()
+	if not rescue_hint.is_empty():
+		return rescue_hint
 	if not pending.is_empty():
 		return "Stay close while opening the %s." % pending.panel.kind
 	if hero.position.distance_to(World.TOOL_BOX) <= 28.0 and not tools.is_empty():
