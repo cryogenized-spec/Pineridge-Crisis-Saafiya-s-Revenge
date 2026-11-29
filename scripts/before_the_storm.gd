@@ -48,6 +48,7 @@ var missing := false
 var use_revolver := false
 var sidearm_button: Button
 var detail_selection: Button
+var stat_stepper_style := StyleBoxFlat.new()
 
 func _init() -> void:
 	stats.assign(Profile.BASE)
@@ -55,6 +56,10 @@ func _init() -> void:
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	font = ThemeDB.fallback_font
+	stat_stepper_style.bg_color = Color("#211629")
+	stat_stepper_style.border_color = PIP_EMPTY
+	stat_stepper_style.set_border_width_all(1)
+	stat_stepper_style.set_corner_radius_all(4)
 	background = load_art("garage_background.png")
 	for key in PAGES:
 		textures[key] = load_art(PAGES[key].file)
@@ -93,23 +98,12 @@ func make_hit() -> Button:
 	return b
 
 func make_stat_button(mark: String, hint: String, action: Callable) -> Button:
-	var button := Button.new()
+	var button := make_hit()
 	button.text = mark
 	button.tooltip_text = hint
-	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_color_override("font_color", Color("#ebd9f5"))
 	button.add_theme_color_override("font_disabled_color", Color("#928398"))
-	for state in ["normal", "disabled", "hover", "pressed"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("#3e2351") if state in ["hover", "pressed"] else Color("#211629")
-		style.border_color = PIP_EMPTY if state in ["normal", "disabled"] else PIP_OUTLINE
-		style.set_border_width_all(1)
-		style.set_corner_radius_all(4)
-		for side in [SIDE_TOP, SIDE_BOTTOM, SIDE_LEFT, SIDE_RIGHT]:
-			style.set_content_margin(side, 0)
-		button.add_theme_stylebox_override(state, style)
 	button.pressed.connect(action)
-	add_child(button)
 	return button
 
 func box_at(x: float, y: float, w: float, h: float) -> Rect2:
@@ -132,13 +126,17 @@ func relayout() -> void:
 		category_buttons[i].visible = page == "journal"
 		place(category_buttons[i], box_at(.23,.195 + i*.065,.24,.054))
 	for i in range(stat_buttons.size()):
-		stat_buttons[i].visible = page == "attributes"
-		refund_buttons[i].visible = page == "attributes"
-		var y := stat_row(i) - .013
-		for button in [stat_buttons[i], refund_buttons[i]]:
-			button.add_theme_font_size_override("font_size", maxi(13, roundi(panel.size.y * .022)))
-		place(refund_buttons[i], box_at(.846, y, .053, .026))
-		place(stat_buttons[i], box_at(.908, y, .053, .026))
+		var minus := refund_buttons[i]
+		var plus := stat_buttons[i]
+		for button in [minus, plus]:
+			button.visible = page == "attributes"
+			button.add_theme_font_size_override("font_size", maxi(11, roundi(panel.size.y * .017)))
+		var half := box_at(.881, stat_row(i), .040, .023)
+		half.size.y = maxf(half.size.y, maxf(minus.get_combined_minimum_size().y, plus.get_combined_minimum_size().y))
+		half.position.y -= half.size.y * .5
+		place(minus, half)
+		half.position.x = half.end.x
+		place(plus, half)
 	refresh_stat_buttons()
 	sidearm_button.visible = page == "loadout"
 	place(sidearm_button, sidearm_rect())
@@ -305,19 +303,27 @@ func draw_attributes() -> void:
 	draw_rect(box_at(.548, .402, .416, .294), Color("#0a0910"))
 	for i in range(stats.size()):
 		var y := stat_row(i)
-		if detail_selection != null and not detail_selection.disabled and detail_selection in [stat_buttons[i], refund_buttons[i]]:
-			draw_rect(box_at(.247, y - .013, .717, .026), Color(.45, .28, .55, .15))
-			draw_rect(detail_selection.get_rect().grow(1), PIP_OUTLINE, false, 1.0)
 		if not current_art:
 			draw_string(font,box_at(.25,y,.01,.01).position,Profile.NAMES[i],-1,-1,text_size,Color("#e8d0ba"))
 		var radius := panel.size.x * .009
 		for segment in range(10):
 			var fill := clampf(float(stats[i]) / 10.0 - segment, 0.0, 1.0)
-			draw_stat_pip(box_at(.566 + segment * .025, y, 0, 0).position, radius, fill)
-		draw_stat_number(stats[i], box_at(.822, y, 0, 0).position, number_size)
+			draw_stat_pip(box_at(.552 + segment * .025, y, 0, 0).position, radius, fill)
+		draw_stat_number(stats[i], box_at(.831, y, 0, 0).position, number_size)
+		draw_stat_stepper(i)
 	for i in range(dossier.size()):
 		draw_string(font,box_at(.719,.178+i*.0226,0,0).position,str(dossier[i]),-1,panel.size.x*.23,text_size,Color("#ead1bb"))
 	draw_stat_number(points, box_at(.909, .731, 0, 0).position, number_size)
+
+func draw_stat_stepper(index: int) -> void:
+	var minus := refund_buttons[index].get_rect()
+	var plus := stat_buttons[index].get_rect()
+	var bounds := minus.merge(plus)
+	draw_style_box(stat_stepper_style, bounds)
+	if detail_selection != null and not detail_selection.disabled and detail_selection in [stat_buttons[index], refund_buttons[index]]:
+		draw_rect(detail_selection.get_rect().grow(-2), Color("#54336b"))
+	var divider := plus.position.x
+	draw_line(Vector2(divider, bounds.position.y + 3), Vector2(divider, bounds.end.y - 3), PIP_EMPTY)
 
 func draw_stat_pip(center: Vector2, radius: float, fill: float) -> void:
 	if fill >= 1.0:
