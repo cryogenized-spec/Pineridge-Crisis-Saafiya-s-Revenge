@@ -26,9 +26,12 @@ func run() -> void:
 	mission.accept_contact()
 	mission.start_rescue()
 	level.encounter.player_hp = 1
+	assert(mission.floor_name == "ground")
+	mission.aid_stefan()
+	mission.change_floor("upper")
+	assert(mission.floor_name == "upper")
 	mission.aid_frida()
 	mission.aid_brother()
-	mission.aid_stefan()
 	mission.bones_reported()
 	assert(mission.completed and not mission.rewarded)
 	assert(level.encounter.player_hp == 1)
