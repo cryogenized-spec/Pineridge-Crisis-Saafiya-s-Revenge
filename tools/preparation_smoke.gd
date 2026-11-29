@@ -14,6 +14,18 @@ func wait_for_scene(path: String) -> void:
 			return
 	assert(false, "The requested scene did not open")
 
+func move_pointer(x: float, button: Button) -> void:
+	var mouse := InputEventMouseMotion.new()
+	mouse.position = Vector2(x, button.get_global_rect().get_center().y)
+	root.push_input(mouse, true)
+
+func confirm() -> void:
+	for down in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = KEY_ENTER
+		key.pressed = down
+		root.push_input(key, true)
+
 func run() -> void:
 	assert(change_scene_to_file(Chapter.TITLE_SCENE) == OK)
 	await wait_for_scene(Chapter.TITLE_SCENE)
@@ -21,16 +33,37 @@ func run() -> void:
 	assert(title.buttons.size() == 5 and title.buttons[1].disabled)
 	title.move_selection(1)
 	assert(title.selection == 2)
-	title.activate(0)
+	move_pointer(title.size.x - 4.0, title.buttons[1])
+	assert(title.selection == 2)
+	move_pointer(title.size.x - 4.0, title.buttons[0])
+	assert(title.selection == 0 and title.prep == null)
+	confirm()
 	assert(title.prep.visible)
+	var prep: Control = title.prep
 	var start_scale: float = title.profile.arcade_precision_scale()
-	title.prep.request_allocation(Profile.MARKSMANSHIP)
+	var add: Button = prep.stat_buttons[Profile.MARKSMANSHIP]
+	var undo: Button = prep.refund_buttons[Profile.MARKSMANSHIP]
+	assert(undo.disabled and prep.stats == Profile.BASE and prep.points == 5)
+	move_pointer(prep.panel.position.x + prep.panel.size.x * .32, add)
+	assert(prep.detail_selection == add and prep.points == 5)
+	confirm()
 	assert(title.profile.arcade_precision_scale() < start_scale)
-	assert(title.prep.stats[Profile.MARKSMANSHIP] == 31 and title.prep.points == 4)
-	title.prep.activate(1)
-	title.prep.toggle_sidearm()
-	assert(title.prep.use_revolver)
-	title.prep.activate(0)
+	assert(prep.stats[Profile.MARKSMANSHIP] == 31 and prep.points == 4 and not undo.disabled)
+	move_pointer(undo.get_global_rect().get_center().x, undo)
+	assert(prep.detail_selection == undo)
+	confirm()
+	confirm()
+	assert(prep.stats == Profile.BASE and prep.points == 5 and undo.disabled)
+	move_pointer(add.get_global_rect().get_center().x, add)
+	confirm()
+	move_pointer(4.0, prep.buttons[1])
+	assert(prep.selection == 1 and prep.page == "attributes")
+	confirm()
+	assert(prep.page == "loadout")
+	prep.toggle_sidearm()
+	assert(prep.use_revolver)
+	move_pointer(4.0, prep.buttons[0])
+	confirm()
 	await wait_for_scene("res://scenes/upper_ridge.tscn")
 	assert(current_scene.scene_file_path.ends_with("upper_ridge.tscn"))
 	var battle: Node = current_scene.encounter

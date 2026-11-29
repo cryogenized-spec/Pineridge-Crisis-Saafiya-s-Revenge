@@ -39,6 +39,13 @@ func allocate(index: int) -> void:
 	points -= 1
 	changed.emit()
 
+func refund_preparation_point(index: int) -> void:
+	if index < 0 or index >= stats.size() or stats[index] <= BASE[index]:
+		return
+	stats[index] -= 1
+	points += 1
+	changed.emit()
+
 func award(value: int) -> void:
 	xp += maxi(0, value)
 	while xp >= XP_PER_LEVEL:

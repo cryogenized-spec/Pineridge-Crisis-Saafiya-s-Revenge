@@ -6,6 +6,7 @@ const PREP_SCENE := preload("res://scenes/before_the_storm.tscn")
 const EXTRAS := preload("res://scenes/sprite_kit_review.tscn")
 const ChapterState := preload("res://scripts/chapter_state.gd")
 const RPG := preload("res://scripts/rpg_profile.gd")
+const MenuRows := preload("res://scripts/menu_rows.gd")
 const LABELS := ["New Game", "Continue", "Options", "Extras", "Exit"]
 const ROWS := [.535, .608, .675, .740, .802]
 
@@ -27,7 +28,6 @@ func _ready() -> void:
 		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
 			b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		b.disabled = index == 1 and continue_scene().is_empty()
-		b.mouse_entered.connect(select.bind(index))
 		b.pressed.connect(activate.bind(index))
 		add_child(b)
 		buttons.append(b)
@@ -104,6 +104,7 @@ func show_preparation() -> void:
 	prep.settings_requested.connect(show_options)
 	prep.exit_requested.connect(close_preparation)
 	prep.allocate_requested.connect(profile.allocate)
+	prep.refund_requested.connect(profile.refund_preparation_point)
 	prep.set_journal_entry(0, "Follow the road through Upper Pineridge toward the mall district.")
 	refresh_preparation()
 
@@ -133,6 +134,7 @@ func show_options(exit_message := false) -> void:
 	if is_instance_valid(options):
 		return
 	if is_instance_valid(prep):
+		prep.set_process_input(false)
 		prep.set_process_unhandled_key_input(false)
 	options = ColorRect.new()
 	options.color = Color(0.055, .032, .065, .95)
@@ -174,9 +176,14 @@ func close_options() -> void:
 	options.queue_free()
 	options = null
 	if is_instance_valid(prep):
+		prep.set_process_input(true)
 		prep.set_process_unhandled_key_input(true)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		if not (is_instance_valid(prep) or is_instance_valid(options) or is_instance_valid(extras)):
+			select(MenuRows.button_at(event.position.y, buttons))
+		return
 	if not (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE):
 		return
 	if is_instance_valid(options):
@@ -195,6 +202,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_UP: move_selection(-1)
 		KEY_DOWN: move_selection(1)
-		KEY_ENTER, KEY_KP_ENTER: activate(selection)
+		KEY_ENTER, KEY_KP_ENTER:
+			get_viewport().set_input_as_handled()
+			activate(selection)
+			return
 		_: return
 	get_viewport().set_input_as_handled()
