@@ -1197,7 +1197,7 @@ func _physics_process(delta: float) -> void:
 	accuracy.advance(delta, (2.0 if avatar.gait_running else 1.0) if avatar.gait_moving else 0.0)
 	if player_hp > 0 and not inventory_open() and not sheet.open:
 		var stamina_factor := .7 + float(profile.stats[RPG.ENDURANCE]) / 100.0
-		var active := avatar.gait_moving and avatar.gait_running
+		var active: bool = avatar.gait_moving and avatar.gait_running
 		var change := delta * (.045 * (1.0 + inventory.carried_burden()) / stamina_factor if active else -.08 * stamina_factor)
 		exertion = clampf(exertion + change, 0.0, 1.0)
 	cooldown=maxf(0.0,cooldown-delta)
