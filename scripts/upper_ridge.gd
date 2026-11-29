@@ -58,6 +58,8 @@ func _ready() -> void:
 		ChapterState.apply_preparation(get_tree(), encounter)
 	elif get_tree().root.get_meta(ChapterState.CONTINUE_SCENE_KEY, "") == scene_file_path:
 		ChapterState.restore(get_tree(), encounter)
+	encounter.capture_screen_entry()
+	encounter.campaign_overlay.resumed.connect(release_action_wheel)
 	encounter.gunfire.connect(traffic.react_to_gunfire)
 	traffic.vehicle_clip.connect(encounter.vehicle_clip)
 	jacobs = JacobsHouse.new()
@@ -119,7 +121,7 @@ func build_ui() -> void:
 		"01  /  UPPER PINERIDGE",
 		"Follow the downhill road toward the mall district.",
 		"Saafiya left her car uphill. The shopping district lies further along the road.",
-		"WASD MOVE  •  Q RUN  •  E INTERACT  •  TAB STATS  •  I INVENTORY  •  R RELOAD  •  F FULLSCREEN"
+		"WASD MOVE  •  Q RUN  •  E INTERACT  •  TAB STATS  •  I INVENTORY  •  R RELOAD  •  ESC PAUSE"
 	)
 	objective = encounter.ornate_hud.story_objective
 	status = encounter.ornate_hud.story_status
@@ -145,25 +147,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			jacobs.dialogue.advance()
 		elif event.keycode in [KEY_1, KEY_2, KEY_3]:
 			jacobs.dialogue.choose_reply(event.keycode - KEY_1)
-		elif event.keycode in [KEY_Q, KEY_ESCAPE]:
+		elif event.keycode == KEY_Q:
 			jacobs.dialogue.close()
 		get_viewport().set_input_as_handled()
 		return
 	if district.dialogue.open:
 		if event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4]:
 			district.dialogue.choose_reply(event.keycode - KEY_1)
-		elif event.keycode in [KEY_Q,KEY_ESCAPE]:
+		elif event.keycode == KEY_Q:
 			district.dialogue.close()
 		get_viewport().set_input_as_handled()
 		return
 	if encounter.handle_inventory_shortcut(event.keycode):
 		return
 	match event.keycode:
-		KEY_ESCAPE:
-			if encounter.inventory_open():
-				encounter.inventory_ui.close_inventory()
-			else:
-				encounter.restart_stage()
 		KEY_Q: running = not running
 		KEY_C: crouching = not crouching
 		KEY_R: encounter.refill()
@@ -175,9 +172,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_H: encounter.toggle_holster()
 		KEY_G: encounter.throw_brick()
 		KEY_X: encounter.swipe(jacobs if jacobs.indoors() else null)
-		KEY_F:
-			var mode := DisplayServer.window_get_mode()
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		KEY_E:
 			if not encounter.world_interaction_allowed():
 				return
@@ -195,7 +189,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				return
 			advance_stage()
 
+func release_action_wheel() -> void:
+	if action_held and not Input.is_physical_key_pressed(KEY_SPACE):
+		action_held = false
+		jacobs.wheel.dismiss()
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode == KEY_ESCAPE:
+		return
 	if is_instance_valid(jacobs) and jacobs.struggle.active():
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			jacobs.struggle.press()
@@ -209,7 +210,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey:
-		if (event.keycode == KEY_SPACE and not event.pressed) or (event.keycode in [KEY_ESCAPE, KEY_Q] and event.pressed):
+		if (event.keycode == KEY_SPACE and not event.pressed) or (event.keycode == KEY_Q and event.pressed):
 			action_held = false
 			jacobs.wheel.dismiss()
 		get_viewport().set_input_as_handled()

@@ -8,7 +8,9 @@ The condition term combines the existing external status variable, persistent ex
 
 Existing chapter snapshots migrate the four old stats to their corresponding new stats. New snapshots store ten stats and preserve old unspent points. New game starts with five points. Existing practice and XP systems are preserved; use-based growth for all ten stats is not implemented yet.
 
-The title opens Before the Storm through New Game. Allocate points in Attributes, choose the Beretta or engraved .357 in Loadout, then select Start Mission. F10 returns to the title. Continue opens the current session's chapter from its entrance while retaining the saved character state and equipment.
+The title opens Before the Storm through New Game. Allocate points in Attributes, choose the Beretta or engraved .357 in Loadout, then select Start Mission. Esc pauses the mission and F10 returns to the title. Title-menu Continue opens the current session's chapter from its entrance with the saved character state and equipment.
+
+After a fatal hit, Saafiya's cry plays during the collapse. The growl starts once the collapse and cry finish, followed by the game-over screen. Game-over Continue restores the current screen's entry checkpoint. Redo Stage returns to Upper Pineridge and restores the stats and loadout chosen in preparation. The knockout screen continues to use R.
 
 Marksmanship supplies 65% of the baseline accuracy adjustment. Dexterity supplies 15%, and Perception and Composure supply 10% each. Each point adjusts the baseline used by the reticle and the actual shot. The short-term condition term still reflects movement, exertion, recoil, and the character's current state.
 

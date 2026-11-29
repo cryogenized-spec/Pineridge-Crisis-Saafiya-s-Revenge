@@ -73,7 +73,7 @@ func toggle() -> void:
 func _input(event: InputEvent) -> void:
 	if not open or not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	if event.keycode in [KEY_TAB, KEY_ESCAPE, KEY_Q]:
+	if event.keycode in [KEY_TAB, KEY_Q]:
 		toggle()
 		get_viewport().set_input_as_handled()
 	elif event.keycode >= KEY_1 and event.keycode <= KEY_9:

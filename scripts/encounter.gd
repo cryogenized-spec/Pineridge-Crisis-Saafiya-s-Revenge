@@ -13,6 +13,7 @@ const CZ_DROP_ART := preload("res://assets/props/rendered/CZ_75+P07.jpeg")
 const Props = preload("res://scripts/prop_library.gd")
 const GroundDecals = preload("res://scripts/ground_decals.gd")
 const ChapterState = preload("res://scripts/chapter_state.gd")
+const CampaignOverlay := preload("res://scripts/campaign_overlay.gd")
 const Audio = preload("res://scripts/preview_audio.gd")
 const WeaponVisual = preload("res://scripts/weapon_visual.gd")
 const WeaponAccuracy = preload("res://scripts/weapon_accuracy.gd")
@@ -133,6 +134,9 @@ var smoke_test := false
 var level_id := "feeder"
 var ornate_hud
 var kit_review: CanvasLayer
+var campaign_overlay: CampaignOverlay
+var screen_entry := {}
+var recovering := false
 
 func configure(main_actor: Node2D, world: Node2D) -> void:
 	avatar = main_actor
@@ -180,6 +184,12 @@ func _ready() -> void:
 	reticle.read_spread = player_spread
 	reticle.read_family = reticle_family
 	add_child(reticle)
+	campaign_overlay = CampaignOverlay.new()
+	campaign_overlay.can_pause = func() -> bool: return player_hp > 0
+	campaign_overlay.continue_requested.connect(recover.bind(false))
+	campaign_overlay.redo_requested.connect(recover.bind(true))
+	campaign_overlay.title_requested.connect(return_to_title)
+	add_child(campaign_overlay)
 	smoke_test = "--encounter-smoke" in OS.get_cmdline_user_args()
 	if smoke_test:
 		call_deferred("run_test")
@@ -187,14 +197,11 @@ func _ready() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	if event.keycode == KEY_F10 and get_tree().current_scene != null:
-		var tree := get_tree()
-		if player_hp > 0:
-			ChapterState.store(tree, self)
-		if tree.root.has_meta(ChapterState.SAVE_KEY):
-			tree.root.set_meta(ChapterState.CONTINUE_SCENE_KEY, tree.current_scene.scene_file_path)
+	if player_hp <= 0:
+		return
+	if event.keycode == KEY_F10:
 		get_viewport().set_input_as_handled()
-		tree.change_scene_to_file(ChapterState.TITLE_SCENE)
+		return_to_title()
 		return
 	if event.keycode in [KEY_K, KEY_F7]:
 		kit_review = SpriteKitReview.instantiate()
@@ -202,6 +209,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		add_child(kit_review)
 		get_tree().paused = true
 		get_viewport().set_input_as_handled()
+
+func return_to_title() -> void:
+	var tree := get_tree()
+	if recovering or tree.current_scene == null:
+		return
+	recovering = true
+	ChapterState.store(tree, self)
+	tree.root.set_meta(ChapterState.CONTINUE_SCENE_KEY, tree.current_scene.scene_file_path)
+	tree.paused = false
+	tree.change_scene_to_file(ChapterState.TITLE_SCENE)
 
 func close_sprite_kit() -> void:
 	kit_review.queue_free()
@@ -420,9 +437,7 @@ func update_hud() -> void:
 		and player_condition == PlayerCondition.UNCONSCIOUS
 	ornate_hud.show_knockout(unconscious)
 	if finished:
-		message = "ROUTE COMPLETE\nEsc to restart"
-	elif player_hp <= 0 and avatar.defeat_elapsed >= Actor.DEFEAT_DURATION and not unconscious:
-		message = "SAAFIYA DOWN\nPress R to restart"
+		message = "ROUTE COMPLETE\nEsc to pause"
 	ornate_hud.show_encounter_notice(message)
 
 func set_phase(next: int) -> void:
@@ -476,7 +491,7 @@ func handle_inventory_shortcut(key: int) -> bool:
 		get_viewport().set_input_as_handled()
 		return true
 	if sheet.open:
-		if key in [KEY_ESCAPE, KEY_Q]:
+		if key == KEY_Q:
 			sheet.toggle()
 		get_viewport().set_input_as_handled()
 		return true
@@ -491,7 +506,8 @@ func handle_inventory_shortcut(key: int) -> bool:
 
 func refill() -> void:
 	if player_hp <= 0:
-		restart_stage()
+		if player_condition == PlayerCondition.UNCONSCIOUS and avatar.defeat_elapsed >= Actor.DEFEAT_DURATION:
+			recover(false)
 		return
 	if not has_firearm() or not world_interaction_allowed() or inventory_open() or avatar.gesture_time > 0.0:
 		return
@@ -506,9 +522,28 @@ func refill() -> void:
 	audio.play_cue(cue)
 	update_hud()
 
-func restart_stage() -> void:
-	ChapterState.clear_stage_decals(get_tree(), level_id)
-	get_tree().reload_current_scene()
+func capture_screen_entry() -> void:
+	screen_entry = ChapterState.snapshot(self)
+	if level_id == "upper_ridge":
+		ChapterState.preserve_run_start(get_tree(), screen_entry)
+
+func recover(redo_stage: bool) -> void:
+	var tree := get_tree()
+	if recovering or tree.current_scene == null:
+		return
+	recovering = true
+	tree.paused = false
+	if redo_stage:
+		var starting: Dictionary = tree.root.get_meta(ChapterState.RUN_START_KEY, {})
+		ChapterState.reset(tree)
+		if not starting.is_empty():
+			ChapterState.set_screen_entry(tree, ChapterState.FIRST_SCREEN, starting)
+		tree.change_scene_to_file(ChapterState.FIRST_SCREEN)
+	else:
+		ChapterState.clear_stage_decals(tree, level_id)
+		if not screen_entry.is_empty():
+			ChapterState.set_screen_entry(tree, tree.current_scene.scene_file_path, screen_entry)
+		tree.reload_current_scene()
 
 func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> void:
 	if not world_interaction_allowed() or not has_firearm() or finished or cooldown > 0.0 or inventory_open() or avatar.gesture_time > 0.0:
@@ -973,15 +1008,20 @@ func hurt_player(direction: Vector2 = Vector2.ZERO, damage: int = 1, nonlethal: 
 	var decals := room_decals if room_decals != null else stage_decals
 	if not nonlethal:
 		decals.impact(avatar.global_position, direction, 0.78)
-	audio.play_cue("reaction")
+	if player_hp > 0 or nonlethal:
+		audio.play_cue("reaction")
 	if player_hp <= 0:
 		player_condition = PlayerCondition.UNCONSCIOUS if nonlethal else PlayerCondition.DEAD
 		avatar.start_defeat()
 		avatar.modulate = Color.WHITE
 		held_visual.hide()
 		inventory_ui.close_inventory()
+		if sheet.open:
+			sheet.toggle()
 		cancel_reload()
 		if not nonlethal:
+			avatar.road_pose = -1.0
+			campaign_overlay.start_death()
 			decals.pool(avatar.global_position, float(avatar.facing), 0.18, 0.87)
 	update_hud()
 	return true
@@ -1235,6 +1275,8 @@ func _physics_process(delta: float) -> void:
 		if avatar.defeat_elapsed < Actor.DEFEAT_DURATION:
 			avatar.advance_defeat(delta)
 			update_hud()
+		if player_condition == PlayerCondition.DEAD and avatar.defeat_elapsed >= Actor.DEFEAT_DURATION:
+			campaign_overlay.on_collapse_finished()
 		shots.clear()
 		queue_redraw()
 		return

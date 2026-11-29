@@ -1,12 +1,11 @@
 extends Control
 
 const ART := preload("res://assets/ui/title_screen/saafiya_neon_aftermath.png")
-const ROSE := preload("res://assets/ui/title_screen/rose_caret.png")
+const ROSE := preload("res://assets/ui/title_screen/black_rose.png")
 const PREP_SCENE := preload("res://scenes/before_the_storm.tscn")
 const EXTRAS := preload("res://scenes/sprite_kit_review.tscn")
 const ChapterState := preload("res://scripts/chapter_state.gd")
 const RPG := preload("res://scripts/rpg_profile.gd")
-const FIRST_CHAPTER := "res://scenes/upper_ridge.tscn"
 const LABELS := ["New Game", "Continue", "Options", "Extras", "Exit"]
 const ROWS := [.535, .608, .675, .740, .802]
 
@@ -36,10 +35,7 @@ func _ready() -> void:
 	relayout()
 
 func relayout() -> void:
-	var extent := ART.get_size()
-	var scale_factor := minf(size.x / extent.x, size.y / extent.y)
-	extent *= scale_factor
-	art_area = Rect2((size - extent) * .5, extent)
+	art_area = Rect2(Vector2.ZERO, size)
 	for index in range(buttons.size()):
 		var row := row_rect(index)
 		buttons[index].position = row.position
@@ -131,7 +127,7 @@ func start_mission() -> void:
 		return
 	ChapterState.reset(get_tree())
 	get_tree().root.set_meta(ChapterState.PREP_KEY, {"profile":profile.snapshot(), "revolver":prep.use_revolver})
-	leaving = get_tree().change_scene_to_file(FIRST_CHAPTER) == OK
+	leaving = get_tree().change_scene_to_file(ChapterState.FIRST_SCREEN) == OK
 
 func show_options(exit_message := false) -> void:
 	if is_instance_valid(options):
@@ -165,10 +161,6 @@ func show_options(exit_message := false) -> void:
 		sound.text = "Master volume"
 		column.add_child(sound)
 		column.add_child(volume)
-		var fullscreen := Button.new()
-		fullscreen.text = "Toggle fullscreen"
-		fullscreen.pressed.connect(toggle_fullscreen)
-		column.add_child(fullscreen)
 		var help := Label.new()
 		help.text = "F10 returns to the title during a mission."
 		column.add_child(help)
@@ -183,10 +175,6 @@ func close_options() -> void:
 	options = null
 	if is_instance_valid(prep):
 		prep.set_process_unhandled_key_input(true)
-
-func toggle_fullscreen() -> void:
-	var mode := DisplayServer.window_get_mode()
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE):

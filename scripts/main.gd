@@ -55,6 +55,7 @@ func _ready() -> void:
 	encounters.configure(player,street)
 	add_child(encounters)
 	ChapterState.restore(get_tree(),encounters)
+	encounters.capture_screen_entry()
 	encounters.register_bystanders(pedestrians)
 	camera=Camera2D.new()
 	camera.zoom=Vector2(2,2)
@@ -74,7 +75,7 @@ func make_hud() -> void:
 		"03  /  MALL APPROACH",
 		"Explore the street · reach the east marker",
 		"",
-		"WASD MOVE  •  Q RUN  •  C CROUCH  •  E INTERACT  •  X KNIFE  •  TAB STATS  •  I INVENTORY  •  R RELOAD  •  1–4 QUICK SLOTS  •  F FULLSCREEN"
+		"WASD MOVE  •  Q RUN  •  C CROUCH  •  E INTERACT  •  X KNIFE  •  TAB STATS  •  I INVENTORY  •  R RELOAD  •  1–4 QUICK SLOTS  •  ESC PAUSE"
 	)
 	objective = encounters.ornate_hud.story_objective
 	status = encounters.ornate_hud.story_status
@@ -90,14 +91,6 @@ func _unhandled_key_input(event:InputEvent) -> void:
 					haze.visible = not low_fx
 			KEY_F2:
 				get_tree().change_scene_to_file("res://scenes/character_review.tscn")
-			KEY_ESCAPE:
-				if encounters.inventory_open():
-					encounters.inventory_ui.close_inventory()
-				else:
-					encounters.restart_stage()
-			KEY_F:
-				var mode:=DisplayServer.window_get_mode()
-				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 			KEY_R:
 				encounters.refill()
 			KEY_1:
