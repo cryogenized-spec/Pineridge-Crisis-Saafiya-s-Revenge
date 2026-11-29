@@ -91,7 +91,7 @@ func add_lot_collision(lot: Vector2, north: bool, _legacy_open: bool) -> void:
 	var rear := lot.y + (4.0 if north else 237.0)
 	var gate_x := lot.x + (133 if lot == SOUTH_LOTS[1] else 58)
 	var gate_width := 94.0
-	fixed_obstacles.append(Rect2(lot + Vector2(38, 37), Vector2(238, 148)))
+	fixed_obstacles.append(Rect2(lot + Vector2(38, 37 if north else 69), Vector2(238, 148)))
 	fixed_obstacles.append(Rect2(lot.x, fence - 3, gate_x - lot.x, 7))
 	fixed_obstacles.append(Rect2(gate_x + gate_width, fence - 3, lot.x + 323 - gate_x - gate_width, 7))
 	fixed_obstacles.append(Rect2(lot.x, rear - 3, 323, 7))
@@ -101,7 +101,7 @@ func add_lot_collision(lot: Vector2, north: bool, _legacy_open: bool) -> void:
 	access_points.append({"kind":"gate", "at":area.get_center(), "rect":area, "lot":lot,
 		"locked":true, "open":false, "jacobs":lot == LOTS[-1], "reinforced":lot == LOTS[2]})
 	enclosures.append(Rect2(lot + Vector2(7, 8), Vector2(310, 226)))
-	var parking := Rect2(lot.x + 207, lot.y + (186 if north else 184), 106, 46)
+	var parking := Rect2(lot.x + 207, lot.y + (186 if north else 16), 106, 46)
 	if lot == LOTS[0]:
 		parking = parked[1].grow(10)
 	elif lot == LOTS[2]:
@@ -197,7 +197,12 @@ func draw_lot(at: Vector2, index: int, north: bool) -> void:
 		draw_rect(Rect2(x+5, y, 84, ROAD_TOP - y - 4.0), Color("#92877b"))
 	else:
 		draw_rect(Rect2(x+5, ROAD_BOTTOM + 13.0, 84, y-ROAD_BOTTOM-13.0), Color("#92877b"))
-	var roof := Rect2(at+Vector2(38,37),Vector2(238,148))
+	var spur_y := at.y + (193.0 if north else 17.0)
+	draw_rect(Rect2(x+7, spur_y, at.x+274-x, 44), Color("#8d8377"))
+	for step in range(1, 4):
+		var seam_y := spur_y + step * 11.0
+		draw_line(Vector2(x+9,seam_y),Vector2(at.x+272,seam_y),Color("#7e776d"),.8)
+	var roof := Rect2(at+Vector2(38,37 if north else 69),Vector2(238,148))
 	var facade: Texture2D = RIDGE_HOUSE if north and index == LOTS.size() - 1 else Art.HOUSES[index % Art.HOUSES.size()]
 	Art.building(self, roof, facade)
 	var garden_y := at.y+210 if north else at.y+10
