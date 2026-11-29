@@ -75,6 +75,12 @@ jobs:
           engine/Godot_v4.4.1-stable_linux.x86_64 --headless --path . --script tools/sprite_kit_smoke.gd --quit-after 300 2>&1 | tee sprite-kit.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Assertion failed' sprite-kit.log; then exit 1; fi
           grep -F 'Sprite kit smoke: live slide' sprite-kit.log
+      - name: Exercise animated reticles and reload restrictions
+        run: |
+          set -o pipefail
+          engine/Godot_v4.4.1-stable_linux.x86_64 --headless --path . --script tools/reticle_smoke.gd --quit-after 300 2>&1 | tee reticle.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Assertion failed' reticle.log; then exit 1; fi
+          grep -F 'Reticle smoke: four families' reticle.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -88,6 +94,7 @@ jobs:
             house_one.log
             refinement.log
             sprite-kit.log
+            reticle.log
       - name: Install Linux export templates
         if: success()
         run: |

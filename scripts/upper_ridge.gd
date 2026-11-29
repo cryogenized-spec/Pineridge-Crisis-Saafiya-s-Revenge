@@ -89,6 +89,7 @@ func _ready() -> void:
 	for npc in encounter.actors:
 		traffic.road_users.append(npc.body)
 	district = District.new()
+	encounter.cursor_menu_open = cursor_modal
 	district.level = self
 	district.world = world
 	district.hero = player
@@ -128,6 +129,9 @@ func advance_stage() -> void:
 	finished = true
 	ChapterState.store(get_tree(),encounter)
 	get_tree().change_scene_to_file(NEXT_SCENE)
+
+func cursor_modal() -> bool:
+	return jacobs.dialogue.open or district.dialogue.open or action_held or jacobs.struggle.active()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
@@ -171,6 +175,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			var mode := DisplayServer.window_get_mode()
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		KEY_E:
+			if not encounter.world_interaction_allowed():
+				return
 			if encounter.open_nearby_loot():
 				return
 			if encounter.player_hp > 0 and jacobs.interact():
@@ -194,7 +200,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if not action_held:
 		if event is InputEventKey and event.keycode == KEY_SPACE and event.pressed and not event.echo \
-				and is_instance_valid(jacobs) and jacobs.open_actions():
+				and is_instance_valid(jacobs) and encounter.world_interaction_allowed() and jacobs.open_actions():
 			action_held = true
 			get_viewport().set_input_as_handled()
 		return

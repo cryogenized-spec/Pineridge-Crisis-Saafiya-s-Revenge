@@ -14,6 +14,8 @@ const GroundDecals = preload("res://scripts/ground_decals.gd")
 const ChapterState = preload("res://scripts/chapter_state.gd")
 const Audio = preload("res://scripts/preview_audio.gd")
 const WeaponVisual = preload("res://scripts/weapon_visual.gd")
+const WeaponAccuracy = preload("res://scripts/weapon_accuracy.gd")
+const WeaponReticle = preload("res://scripts/weapon_reticle.gd")
 const InventoryModel = preload("res://scripts/inventory_model.gd")
 const InventoryPanel = preload("res://scripts/inventory_panel.gd")
 const OrnateHud = preload("res://scripts/saafiya_hud.gd")
@@ -21,9 +23,9 @@ const SpriteKitReview := preload("res://scenes/sprite_kit_review.tscn")
 const BALANCE := preload("res://balance/jacobs_house.tres")
 
 const KIT := [
-	{"name":"Beretta 84FS","size":InventoryModel.MAG_CAPACITY[0],"interval":0.24,"travel":2400.0},
-	{"name":"CZ 75 P-07","size":InventoryModel.MAG_CAPACITY[1],"interval":0.31,"travel":2200.0},
-	{"name":"AKM","size":InventoryModel.MAG_CAPACITY[2],"interval":0.14,"travel":490.0}
+	{"id":"beretta_84fs", "name":"Beretta 84FS","size":InventoryModel.MAG_CAPACITY[0],"interval":0.24,"travel":2400.0},
+	{"id":"cz75_p07", "name":"CZ 75 P-07","size":InventoryModel.MAG_CAPACITY[1],"interval":0.31,"travel":2200.0},
+	{"id":"norinco_akm", "name":"AKM","size":InventoryModel.MAG_CAPACITY[2],"interval":0.14,"travel":490.0}
 ]
 const ROLES := {
 	"knife":{"life":2,"speed":132.0,"reach":23.0,"prop":"blade_icon"},
@@ -44,6 +46,11 @@ var avatar: Node2D
 var street: Node2D
 var audio: Node
 var held_visual: WeaponVisual
+var accuracy := WeaponAccuracy.new()
+var reticle: WeaponReticle
+var cursor_menu_open: Callable
+# Extension point for a future stamina system. No fatigue is applied by default.
+var aim_fatigue := 0.0
 var stage_decals: GroundDecals
 var shout_cooldown := 0.0
 var gunfire_events := 0
@@ -163,6 +170,11 @@ func _ready() -> void:
 	sheet = CharacterSheet.new()
 	sheet.profile = profile
 	add_child(sheet)
+	reticle = WeaponReticle.new()
+	reticle.state = cursor_mode
+	reticle.read_spread = player_spread
+	reticle.read_family = reticle_family
+	add_child(reticle)
 	smoke_test = "--encounter-smoke" in OS.get_cmdline_user_args()
 	if smoke_test:
 		call_deferred("run_test")
@@ -459,7 +471,7 @@ func refill() -> void:
 	if player_hp <= 0:
 		restart_stage()
 		return
-	if not has_firearm() or reload_clock > 0.0 or inventory_open() or avatar.gesture_time > 0.0:
+	if not has_firearm() or not world_interaction_allowed() or inventory_open() or avatar.gesture_time > 0.0:
 		return
 	if inventory.best_magazine(slot, rounds[slot]) < 0:
 		return
@@ -477,7 +489,7 @@ func restart_stage() -> void:
 	get_tree().reload_current_scene()
 
 func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> void:
-	if avatar.road_pose >= 0.0 or not has_firearm() or finished or player_hp <= 0 or cooldown > 0.0 or reload_clock > 0.0 or inventory_open() or avatar.gesture_time > 0.0:
+	if not world_interaction_allowed() or not has_firearm() or finished or cooldown > 0.0 or inventory_open() or avatar.gesture_time > 0.0:
 		return
 	if rounds[slot] <= 0:
 		audio.play_cue("reset")
@@ -490,10 +502,10 @@ func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> vo
 	var heading := (aim - avatar.position).normalized()
 	if heading.length_squared() < 0.01:
 		heading=Vector2.RIGHT
-	var spread := offhand_spread() + .23 * clampf(pepper_time / 2.4,0.0,1.0)
-	if spread > 0.0:
-		heading = heading.rotated(rng.randf_range(-spread, spread))
-		aim = avatar.position + heading * avatar.position.distance_to(aim)
+	var spread := player_spread()
+	heading = heading.rotated(rng.randf_range(-spread, spread))
+	accuracy.fired(KIT[slot].id)
+	aim = avatar.position + heading * avatar.position.distance_to(aim)
 	var decals := stage_decals
 	if room == null:
 		resolve_player_action(avatar.position, heading, aim)
@@ -507,7 +519,7 @@ func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> vo
 	update_hud()
 
 func swipe(room: Node2D = null, subdued: Dictionary = {}) -> bool:
-	if (street_suspended and room == null) or finished or player_hp <= 0 or cooldown > 0.0 or reload_clock > 0.0 or inventory_open():
+	if (street_suspended and room == null) or finished or not world_interaction_allowed() or cooldown > 0.0 or inventory_open():
 		return false
 	var item := inventory.item_for_slot("Offhand")
 	if not item in ["knife", "stiletto", "crowbar"] or avatar.gesture_time > 0.0:
@@ -544,6 +556,26 @@ func swipe(room: Node2D = null, subdued: Dictionary = {}) -> bool:
 	cooldown = .55
 	return true
 
+func player_spread() -> float:
+	var status_penalty := offhand_spread() + .23 * clampf(pepper_time / 2.4, 0.0, 1.0)
+	return accuracy.spread(KIT[slot].id, profile.attributes[1], avatar.crouched, aim_fatigue, status_penalty)
+
+func reticle_family() -> String:
+	return WeaponAccuracy.WEAPONS[KIT[slot].id].family
+
+func world_interaction_allowed() -> bool:
+	return player_hp > 0 and reload_clock <= 0.0 and avatar.road_pose < 0.0
+
+func cursor_mode() -> int:
+	if inventory_open() or get_tree().paused or finished or player_hp <= 0 \
+			or (cursor_menu_open.is_valid() and cursor_menu_open.call()):
+		return WeaponReticle.Mode.SYSTEM
+	if reload_clock > 0.0:
+		return WeaponReticle.Mode.RELOADING
+	if not world_interaction_allowed():
+		return WeaponReticle.Mode.UNAVAILABLE
+	return WeaponReticle.Mode.TARGET if has_firearm() else WeaponReticle.Mode.SYSTEM
+
 func offhand_spread() -> float:
 	if not offhand_drawn or slot == 2:
 		return 0.0
@@ -570,6 +602,9 @@ func place_confiscated_gun(weapon: int, point: Vector2, floor_id: int) -> void:
 
 func handle_mouse(button: int, aim: Vector2, room: Node2D = null) -> void:
 	if player_hp <= 0 or inventory_open() or avatar.road_pose >= 0.0:
+		return
+	# Equipment changes can still cancel a reload.
+	if reload_clock > 0.0 and button != MOUSE_BUTTON_MIDDLE:
 		return
 	var accessory_item := inventory.item_for_slot("Offhand")
 	match button:
@@ -720,7 +755,7 @@ func add_shot(start: Vector2, direction: Vector2, friendly: bool, kind: String, 
 
 func throw_brick() -> void:
 	var index := inventory.bag.find("brick")
-	if index < 0 or inventory_open() or player_hp <= 0 or cooldown > 0.0 or street_suspended:
+	if index < 0 or inventory_open() or not world_interaction_allowed() or cooldown > 0.0 or street_suspended:
 		return
 	var direction := avatar.position.direction_to(get_global_mouse_position())
 	if direction.is_zero_approx():
@@ -743,7 +778,7 @@ func nearby_loot() -> Dictionary:
 	return nearest
 
 func open_nearby_loot() -> bool:
-	if player_hp <= 0 or inventory_open():
+	if not world_interaction_allowed() or inventory_open():
 		return false
 	var pile := nearby_loot()
 	if pile.is_empty():
@@ -1157,6 +1192,7 @@ func _physics_process(delta: float) -> void:
 	if smoke_test:
 		return
 	elapsed+=delta
+	accuracy.advance(delta, (2.0 if avatar.gait_running else 1.0) if avatar.gait_moving else 0.0)
 	cooldown=maxf(0.0,cooldown-delta)
 	player_invincible=maxf(0.0,player_invincible-delta)
 	shout_cooldown=maxf(0.0,shout_cooldown-delta)
