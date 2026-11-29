@@ -188,11 +188,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	if event.keycode == KEY_F10 and get_tree().current_scene != null:
+		var tree := get_tree()
 		if player_hp > 0:
-			ChapterState.store(get_tree(), self)
-			get_tree().root.set_meta(ChapterState.CONTINUE_SCENE_KEY, get_tree().current_scene.scene_file_path)
+			ChapterState.store(tree, self)
+		if tree.root.has_meta(ChapterState.SAVE_KEY):
+			tree.root.set_meta(ChapterState.CONTINUE_SCENE_KEY, tree.current_scene.scene_file_path)
 		get_viewport().set_input_as_handled()
-		get_tree().change_scene_to_file(ChapterState.TITLE_SCENE)
+		tree.change_scene_to_file(ChapterState.TITLE_SCENE)
 		return
 	if event.keycode in [KEY_K, KEY_F7]:
 		kit_review = SpriteKitReview.instantiate()

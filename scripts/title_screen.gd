@@ -136,6 +136,8 @@ func start_mission() -> void:
 func show_options(exit_message := false) -> void:
 	if is_instance_valid(options):
 		return
+	if is_instance_valid(prep):
+		prep.set_process_unhandled_key_input(false)
 	options = ColorRect.new()
 	options.color = Color(0.055, .032, .065, .95)
 	add_child(options)
@@ -179,6 +181,8 @@ func show_options(exit_message := false) -> void:
 func close_options() -> void:
 	options.queue_free()
 	options = null
+	if is_instance_valid(prep):
+		prep.set_process_unhandled_key_input(true)
 
 func toggle_fullscreen() -> void:
 	var mode := DisplayServer.window_get_mode()
