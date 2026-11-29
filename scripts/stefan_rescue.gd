@@ -1,0 +1,195 @@
+extends Node2D
+## Optional narrative rescue. Keeps its state independent from the Jacobs encounter.
+const World = preload("res://scripts/upper_ridge_world.gd")
+const LOT_INDEX := 2
+const FRONT := Vector2(1675, 726)
+const REAR := Vector2(1731, 998)
+const KEY := "stefan_household"
+const FRIDA_LIMIT := 180.0
+const BROTHER_LIMIT := 240.0
+
+var district: Node2D
+var hero: Node2D
+var battle: Node2D
+var started := false
+var elapsed := 0.0
+var stage := "undiscovered"
+var frida := "waiting"
+var brother := "waiting"
+var stefan := "waiting"
+var bones := "unresolved"
+var ivan_trust := 0
+var cpf_morale := 0
+var rewarded := false
+var completed := false
+
+func configure(owner_node: Node2D, player_node: Node2D, encounter_node: Node2D) -> void:
+	district = owner_node
+	hero = player_node
+	battle = encounter_node
+	z_index = 6
+
+func tick(delta: float) -> void:
+	if completed or battle.player_hp <= 0:
+		return
+	if district.level.jacobs.indoors():
+		return
+	if not started and (hero.position.distance_to(FRONT) < 100.0 or hero.position.distance_to(REAR) < 90.0):
+		started = true
+		stage = "discovered"
+	if started:
+		elapsed += delta
+		if frida == "waiting" and elapsed >= FRIDA_LIMIT:
+			frida = "critical"
+		if brother == "waiting" and elapsed >= BROTHER_LIMIT:
+			brother = "critical"
+	queue_redraw()
+
+func nearby_front() -> bool:
+	return hero.position.distance_to(FRONT) <= 46.0
+
+func nearby_rear() -> bool:
+	return hero.position.distance_to(REAR) <= 48.0
+
+func objective() -> String:
+	if completed:
+		return ""
+	if nearby_front():
+		return "Locked property — something has happened here."
+	if nearby_rear():
+		return "SPACE  ·  " + ("Investigate the cries" if stage in ["undiscovered", "discovered"] else "Continue household rescue")
+	return ""
+
+func interact() -> bool:
+	if completed or not (nearby_front() or nearby_rear()):
+		return false
+	if nearby_front() and not nearby_rear():
+		district.level.jacobs.notify("The gate is locked. The dog is motionless; someone is crying inside.")
+		return true
+	if not started:
+		started = true
+		stage = "discovered"
+	show_current()
+	return true
+
+func page(who: String, words: String, choices: Array[Dictionary]) -> void:
+	district.dialogue.show_dialogue(who, null, [{"text": words, "replies": choices}])
+
+func reply(label: String, action: Callable) -> Dictionary:
+	return {"label": label, "action": action}
+
+func show_current() -> void:
+	match stage:
+		"discovered", "undiscovered":
+			page("Daughter", "Who are you?! Please, my family is inside.", [
+				reply("I'm Saafiya. Do you need help?", accept_contact),
+				reply("Open the gate. Now.", reject_contact),
+				reply("Leave", district.dialogue.close)])
+		"contact":
+			page("Ivan", "There are people inside. Frida is trapped and my brother is hurt. Dad is downstairs.", [
+				reply("Help the family", start_rescue),
+				reply("Leave for now", district.dialogue.close)])
+		"rescue":
+			var options: Array[Dictionary] = []
+			if frida in ["waiting", "critical"]:
+				options.append(reply("Check on Frida", aid_frida))
+			if brother in ["waiting", "critical"]:
+				options.append(reply("Get medical help for your brother", aid_brother))
+			if stefan == "waiting":
+				options.append(reply("Check on Stefan", aid_stefan))
+			if bones == "unresolved":
+				options.append(reply("Resolve the disturbance", resolve_bones))
+			if options.is_empty():
+				finish()
+			else:
+				page("Ivan", "We need to account for everyone. Please help us.", options)
+		_:
+			district.dialogue.close()
+
+func accept_contact() -> void:
+	ivan_trust = 1
+	stage = "contact"
+	show_current()
+
+func reject_contact() -> void:
+	ivan_trust -= 1
+	page("Daughter", "I don't know if I can trust you.", [
+		reply("I'm sorry. I want to help.", accept_contact),
+		reply("Leave", district.dialogue.close)])
+
+func start_rescue() -> void:
+	stage = "rescue"
+	show_current()
+
+func aid_frida() -> void:
+	frida = "safe" if frida == "waiting" else "critical_rescued"
+	show_current()
+
+func aid_brother() -> void:
+	brother = "safe" if brother == "waiting" else "lost"
+	show_current()
+
+func aid_stefan() -> void:
+	stefan = "safe"
+	show_current()
+
+func resolve_bones() -> void:
+	page("Ivan", "There was another man in a pink shirt. He calls himself Bones.", [
+		reply("Report him and focus on the family", bones_reported),
+		reply("Leave his fate unresolved", bones_escaped)])
+
+func bones_reported() -> void:
+	bones = "reported"
+	show_current()
+
+func bones_escaped() -> void:
+	bones = "escaped"
+	show_current()
+
+func finish() -> void:
+	if completed:
+		return
+	completed = true
+	stage = "complete"
+	var everyone_safe := frida == "safe" and brother == "safe" and stefan == "safe"
+	cpf_morale = 2 if everyone_safe else -1
+	ivan_trust += 2 if everyone_safe else -1
+	if everyone_safe and not rewarded:
+		rewarded = true
+		battle.player_hp = 3
+		battle.exertion = 0.0
+		battle.profile.award(20)
+		battle.update_hud()
+	record_outcome()
+	var message := "Please stay for lunch. After today, we could all use a moment in the sun." if everyone_safe else "Thank you for coming. We still have a long road ahead."
+	page("Stefan", message, [reply("Continue", district.dialogue.close)])
+
+func record_outcome() -> void:
+	var records: Dictionary = get_tree().root.get_meta("pineridge_optional_outcomes", {})
+	records[KEY] = {"stage": stage, "frida": frida, "brother": brother, "stefan": stefan,
+		"bones": bones, "ivan_trust": ivan_trust, "cpf_morale": cpf_morale, "rewarded": rewarded}
+	get_tree().root.set_meta("pineridge_optional_outcomes", records)
+
+func abandon_on_exit() -> void:
+	if completed:
+		return
+	stage = "ignored" if not started else "abandoned"
+	cpf_morale = -1
+	record_outcome()
+
+func _draw() -> void:
+	if completed or not is_instance_valid(hero) or district.level.jacobs.indoors():
+		return
+	if hero.position.distance_to(REAR) > 120.0:
+		return
+	var anchor := REAR + Vector2(0, -16)
+	var burst := PackedVector2Array()
+	for i in range(20):
+		var angle := TAU * i / 20.0
+		var radius := 1.0 if i % 2 == 0 else 0.83
+		burst.append(anchor + Vector2(cos(angle) * 37.0, sin(angle) * 14.0) * radius)
+	draw_colored_polygon(burst, Color("#f8e8d9"))
+	draw_string(ThemeDB.fallback_font, anchor + Vector2(-28, 4), "HELP! HELP!", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#371b25"))
+	if nearby_rear():
+		draw_circle(REAR + Vector2(0, 10), 7.0, Color("#327cc2"))
+		draw_string(ThemeDB.fallback_font, REAR + Vector2(-2, 13), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
