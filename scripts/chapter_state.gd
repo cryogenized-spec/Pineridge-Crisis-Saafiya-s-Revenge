@@ -3,11 +3,13 @@ extends RefCounted
 const SAVE_KEY := "pineridge_chapter_state"
 const PREP_KEY := "pineridge_prepared_run"
 const CONTINUE_SCENE_KEY := "pineridge_continue_scene"
+const RUN_START_KEY := "pineridge_run_start"
+const FIRST_SCREEN := "res://scenes/upper_ridge.tscn"
 const TITLE_SCENE := "res://scenes/title_screen.tscn"
 const DECAL_KEY := "pineridge_chapter_decals"
 
-static func store(tree: SceneTree, battle: Node) -> void:
-	tree.root.set_meta(SAVE_KEY,{
+static func snapshot(battle: Node) -> Dictionary:
+	return {
 		"hp":int(battle.player_hp),
 		"exertion":float(battle.exertion),
 		"profile":battle.profile.snapshot(),
@@ -18,7 +20,10 @@ static func store(tree: SceneTree, battle: Node) -> void:
 		"missing_guns":battle.missing_guns.duplicate(),
 		"looter_takedowns":int(battle.looter_takedowns),
 		"inventory":battle.inventory.snapshot()
-	})
+	}
+
+static func store(tree: SceneTree, battle: Node) -> void:
+	tree.root.set_meta(SAVE_KEY, snapshot(battle))
 
 static func restore(tree: SceneTree, battle: Node) -> void:
 	if not tree.root.has_meta(SAVE_KEY):
@@ -65,7 +70,7 @@ static func clear_stage_decals(tree: SceneTree, chapter: String) -> void:
 		by_chapter.erase(chapter)
 
 static func reset(tree: SceneTree) -> void:
-	for key in [SAVE_KEY, DECAL_KEY, PREP_KEY, CONTINUE_SCENE_KEY]:
+	for key in [SAVE_KEY, DECAL_KEY, PREP_KEY, CONTINUE_SCENE_KEY, RUN_START_KEY]:
 		if tree.root.has_meta(key):
 			tree.root.remove_meta(key)
 
@@ -77,5 +82,13 @@ static func apply_preparation(tree: SceneTree, battle: Node) -> void:
 	battle.profile.restore(prepared.profile)
 	if prepared.revolver:
 		battle.start_with_revolver()
-	tree.root.set_meta(CONTINUE_SCENE_KEY, "res://scenes/upper_ridge.tscn")
+	tree.root.set_meta(CONTINUE_SCENE_KEY, FIRST_SCREEN)
 	store(tree, battle)
+
+static func preserve_run_start(tree: SceneTree, entry: Dictionary) -> void:
+	if not tree.root.has_meta(RUN_START_KEY):
+		tree.root.set_meta(RUN_START_KEY, entry.duplicate(true))
+
+static func set_screen_entry(tree: SceneTree, path: String, entry: Dictionary) -> void:
+	tree.root.set_meta(CONTINUE_SCENE_KEY, path)
+	tree.root.set_meta(SAVE_KEY, entry.duplicate(true))

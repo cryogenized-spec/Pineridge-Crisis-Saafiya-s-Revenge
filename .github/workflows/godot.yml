@@ -87,6 +87,12 @@ jobs:
           engine/Godot_v4.4.1-stable_linux.x86_64 --headless --path . --script tools/preparation_smoke.gd --quit-after 300 2>&1 | tee preparation.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Assertion failed' preparation.log; then exit 1; fi
           grep -F 'Preparation smoke: title routing' preparation.log
+      - name: Exercise pause and game-over recovery
+        run: |
+          set -o pipefail
+          engine/Godot_v4.4.1-stable_linux.x86_64 --headless --path . --script tools/recovery_smoke.gd --quit-after 300 2>&1 | tee recovery.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Assertion failed' recovery.log; then exit 1; fi
+          grep -F 'Recovery smoke: Escape pause' recovery.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -102,6 +108,7 @@ jobs:
             sprite-kit.log
             reticle.log
             preparation.log
+            recovery.log
       - name: Install Linux export templates
         if: success()
         run: |

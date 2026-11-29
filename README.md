@@ -1,7 +1,7 @@
 # Pineridge Crisis — Saafiya's Revenge
 
 ## Native Saafiya Gothic HUD (16:9)
-The game now uses the 2048×1152 Gothic HUD across Godot story chapters. It fills the four corners of the game viewport. Fullscreen is enabled on desktop; press **F** to toggle it where the browser requires a user gesture. The bronze ammunition panel displays real rounds and reserve magazines without clipping, and the minimap rotates beneath its fixed chevron. Four numbered quick slots show the weapons assigned in Saafiya's inventory. The current arcade ammunition and inventory remain the source of truth. More details: [docs/hud/native-godot.md](docs/hud/native-godot.md).
+The game now uses the 2048×1152 Gothic HUD across Godot story chapters. It fills the four corners of the game viewport. The desktop build opens fullscreen. The web build requests fullscreen on the first click or keypress and fills the browser viewport while fullscreen is unavailable. The bronze ammunition panel displays real rounds and reserve magazines without clipping, and the minimap rotates beneath its fixed chevron. Four numbered quick slots show the weapons assigned in Saafiya's inventory. The current arcade ammunition and inventory remain the source of truth. More details: [docs/hud/native-godot.md](docs/hud/native-godot.md).
 
 
 ## Approved artwork now included in browser and Linux exports
@@ -11,7 +11,7 @@ First native Godot 4.4.1 / GDScript presentation prototype, derived from the exi
 
 Open `project.godot` in Godot 4.4.1 and press F6/F5 (F5 runs the configured main scene), or use `godot --path .`.
 
-WASD/arrows move, Q runs, C crouches, mouse rotates facing, E interacts with route markers, V previews stylized visual particles, F toggles fullscreen, Esc restarts.
+WASD/arrows move, Q runs, C crouches, mouse rotates facing, E interacts with route markers, V previews stylized visual particles, and Esc pauses or resumes.
 
 The original browser edition is unchanged. See [migration contract](docs/parity.md) for exact scope and missing systems. Character sprites are procedural placeholders; no production-quality art or compiled export is claimed. GitHub Actions checks script import and scene startup.
 
@@ -87,7 +87,7 @@ Gunfire now triggers shared character reactions instead of leaving ambient walke
 ## V28 — Segment 1: Upper Pineridge (playable)
 The game now starts in a separate `Upper Pineridge` residential hill-approach chapter before the existing mall feeder road. The first chapter contains code-drawn, top-down houses, gardens, fences, retaining/contour details, driveways, roadside trees, traffic lines and three properly scaled parked cars (108 × 43 game pixels). Saafiya uses the approved 3D-rendered 2D sprite atlases. Eleven travelling/loitering NPCs share the already implemented gunfire-panic system, and five opening-stage arcade actors give the walk some fictional tension. The existing encounter system is reused without realistic tactical mechanics.
 
-Walk east toward the junction; press E at the glowing destination to load the existing feeder-road chapter. Q toggles run, C crouches, R reloads, click performs the existing arcade action, and Esc restarts the chapter. The main chapter remains playable directly from `scenes/main.tscn`. NPCs react to existing audio events, and stage-one NPC escapes remain in the level simulation beyond camera bounds. Automated CI covers map scale/blocked regions, NPCs, sprite loading, encounter initialization and scene handoff eligibility. No 3D camera orbit is implied: the current figures are 2D atlases rendered from 3D meshes.
+Walk east toward the junction; press E at the glowing destination to load the existing feeder-road chapter. Q toggles run, C crouches, R reloads, click performs the existing arcade action, and Esc pauses the game. The main chapter remains playable directly from `scenes/main.tscn`. NPCs react to existing audio events, and stage-one NPC escapes remain in the level simulation beyond camera bounds. Automated CI covers map scale/blocked regions, NPCs, sprite loading, encounter initialization and scene handoff eligibility. No 3D camera orbit is implied: the current figures are 2D atlases rendered from 3D meshes.
 
 Story houses 1–3, their interiors, and the final mall building are subsequent segments, not part of this initial hill-spawn chapter. Health and supplies are not yet carried across the scene transition.
 

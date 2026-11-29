@@ -5,6 +5,8 @@ from hashlib import sha256
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPECTED = {
+    "assets/audio/death_cry.ogg": ("4b4ce3e55236af1da618b54733dfc1490bf22a1393ed8e8675b773a9323f7b65", 15478),
+    "assets/audio/death_growl.ogg": ("511412eaa9888feedadbe1fb2e4859b19663858863f8b4113553a14409621d0f", 65791),
     "assets/audio/revolver_shot.ogg": ("f7bddcf1e7ea02f988c5c94f71a864cbdb54efd071f906f6110cf25d28a94922", 18383),
     "assets/audio/revolver_reload.ogg": ("72f719edcdfc41c840d6c3bc85434c45311e4bd8be7aaed958dc433fbac23677", 32173),
     "assets/audio/dog_bark_shepherd.ogg": ("16c98449f1351cdc7a69ff72e3a20f0b70230db82e481aca3afae63be940ae0f", 15925),

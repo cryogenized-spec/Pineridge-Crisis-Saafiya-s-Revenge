@@ -5,6 +5,10 @@ config/name="Pineridge Crisis — Saafiya's Revenge"
 run/main_scene="res://scenes/title_screen.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 
+[autoload]
+
+CampaignDisplay="*res://scripts/campaign_display.gd"
+
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720
@@ -12,7 +16,7 @@ window/size/window_width_override=1280
 window/size/window_height_override=720
 window/size/mode=3
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
+window/stretch/aspect="expand"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

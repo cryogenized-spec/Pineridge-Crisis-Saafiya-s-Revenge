@@ -55,6 +55,7 @@ func _ready() -> void:
 	encounter.gunfire.connect(traffic.react_to_gunfire)
 	traffic.vehicle_clip.connect(encounter.vehicle_clip)
 	ChapterState.restore(get_tree(),encounter)
+	encounter.capture_screen_entry()
 	taxi = Taxi.new()
 	taxi.configure(encounter, player)
 	add_child(taxi)
@@ -98,7 +99,7 @@ func make_hud() -> void:
 		"02  /  THE BARRICADED HOUSE",
 		"Find the occupied house and check on the family at the front gate.",
 		"",
-		"WASD MOVE  •  Q RUN  •  E INTERACT  •  X KNIFE  •  TAB STATS  •  I INVENTORY  •  R RELOAD  •  1–4 QUICK SLOTS  •  F FULLSCREEN"
+		"WASD MOVE  •  Q RUN  •  E INTERACT  •  X KNIFE  •  TAB STATS  •  I INVENTORY  •  R RELOAD  •  1–4 QUICK SLOTS  •  ESC PAUSE"
 	)
 	objective = encounter.ornate_hud.story_objective
 	status = encounter.ornate_hud.story_status
@@ -144,11 +145,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if encounter.handle_inventory_shortcut(event.keycode):
 		return
 	match event.keycode:
-		KEY_ESCAPE:
-			if encounter.inventory_open():
-				encounter.inventory_ui.close_inventory()
-			else:
-				encounter.restart_stage()
 		KEY_Q: running=not running
 		KEY_C: crouching=not crouching
 		KEY_R: encounter.refill()
@@ -160,9 +156,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_X: encounter.swipe()
 		KEY_H: encounter.toggle_holster()
 		KEY_G: encounter.throw_brick()
-		KEY_F:
-			var mode := DisplayServer.window_get_mode()
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		KEY_E:
 			if not encounter.world_interaction_allowed():
 				return
