@@ -617,7 +617,10 @@ func run_district_smoke() -> void:
 			bark_paths.append(dog.voice.stream.resource_path)
 			player.position = Vector2(dog.position.x, dog.fence_y)
 			dog.advance(.01)
-			assert(dog.voice.playing and is_equal_approx(dog.voice.pitch_scale, 1.0))
+			if dog.deceased:
+				assert(not dog.voice.playing)
+			else:
+				assert(dog.voice.playing and is_equal_approx(dog.voice.pitch_scale, 1.0))
 			dog.voice.stop()
 	assert(bark_paths.size() == 4 and bark_paths.all(func(path): return bark_paths.count(path) == 1))
 	var gate: Dictionary = world.access_points[1]
