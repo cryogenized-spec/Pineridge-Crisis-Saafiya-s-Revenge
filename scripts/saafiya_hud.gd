@@ -51,6 +51,7 @@ var story_objective: Label
 var story_status: Label
 var story_subtitle: Label
 var notice: Label
+var knockout_screen: ColorRect
 var slot_buttons: Array[TextureButton] = []
 var previous_quick := []
 var previous_equipped := -99
@@ -137,6 +138,18 @@ func _ready() -> void:
 	notice.add_theme_constant_override("outline_size", 6)
 	layer_root.add_child(notice)
 	_set_art_rect(notice, Rect2(548, 430, 952, 192))
+	knockout_screen = ColorRect.new()
+	knockout_screen.color = Color("#110e19e8")
+	knockout_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer_root.add_child(knockout_screen)
+	knockout_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var title := _label("SAAFIYA IS UNCONSCIOUS", 34, Color("#f3dcc0"))
+	knockout_screen.add_child(title)
+	_set_art_rect(title, Rect2(508, 426, 1032, 120))
+	var retry := _label("R  ·  RESTART CHAPTER", 15, Color("#ddad96"))
+	knockout_screen.add_child(retry)
+	_set_art_rect(retry, Rect2(508, 552, 1032, 64))
+	knockout_screen.hide()
 	_refresh_data()
 
 func _sprite(sprite_name: String, texture: Texture2D, bounds: Rect2) -> TextureRect:
@@ -203,6 +216,9 @@ func configure_story(title: String, objective: String, subtitle: String, control
 
 func show_encounter_notice(message: String) -> void:
 	notice.text = message
+
+func show_knockout(value: bool) -> void:
+	knockout_screen.visible = value
 
 func set_vitality(hp: float) -> void:
 	if is_equal_approx(hp, previous_health):

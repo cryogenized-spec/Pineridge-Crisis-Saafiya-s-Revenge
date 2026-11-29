@@ -331,6 +331,7 @@ func run_house_smoke() -> void:
 	encounter.handle_mouse(MOUSE_BUTTON_MIDDLE, player.position)
 	encounter._physics_process(.01)
 	assert(player.accessory == "stiletto" and not player.accessory_main)
+	assert(is_equal_approx(encounter.offhand_spread(), deg_to_rad(Encounter.BALANCE.pistol_knife_spread_degrees)))
 	encounter.toggle_holster()
 	encounter._physics_process(.01)
 	assert(player.accessory_main and not encounter.held_visual.visible)
@@ -383,6 +384,7 @@ func run_house_smoke() -> void:
 	var rounds_before: int = encounter.rounds[0]
 	jacobs.choose_action(2)
 	assert(kitchen.state == "waiting" and not jacobs.wheel.open)
+	assert(kitchen.condition == JacobsHouse.Condition.COMPLIANT and kitchen.nerve >= Encounter.BALANCE.diplomacy_pressure)
 	assert(encounter.rounds[0] == rounds_before)
 	space.pressed = false
 	_input(space)
@@ -445,6 +447,7 @@ func run_house_smoke() -> void:
 	player.position = JacobsHouse.VIEW.position + JacobsHouse.PANTRY_ANCHOR
 	_unhandled_key_input(e)
 	assert(lounge.state == "confined" and jacobs.pantry_locked)
+	assert(lounge.condition == JacobsHouse.Condition.RESTRAINED)
 	assert(movement_blocked(JacobsHouse.VIEW.position + JacobsHouse.PANTRY_DOOR))
 	player.position = stairs.body.position + Vector2(0, 18)
 	assert(jacobs.try_grab(stairs))
@@ -456,10 +459,15 @@ func run_house_smoke() -> void:
 	for step in range(6):
 		_input(tap)
 	assert(not jacobs.struggle.active() and stairs.down and stairs.subdued)
+	assert(stairs.condition == JacobsHouse.Condition.SUBDUED)
+	var floor_marks: int = jacobs.floor_decals[1].records.size()
+	jacobs.advance_blood_loss(stairs, Encounter.BALANCE.bleed_pool_interval)
+	assert(stairs.subdued and jacobs.floor_decals[1].records.size() > floor_marks)
 	encounter.cooldown = 0.0
 	player.position = stairs.body.position + Vector2(0, 20)
 	encounter.handle_mouse(MOUSE_BUTTON_RIGHT, stairs.body.position, jacobs)
 	assert(not stairs.subdued)
+	assert(stairs.condition == JacobsHouse.Condition.DEAD)
 	player.position = JacobsHouse.VIEW.position + JacobsHouse.STAIR
 	_unhandled_key_input(e)
 	assert(jacobs.floor_number == 2 and not encounter.ornate_hud.minimap.visible)
@@ -511,6 +519,17 @@ func run_house_smoke() -> void:
 	encounter.toggle_inventory()
 	_unhandled_key_input(q)
 	assert(not encounter.inventory_open() and not running)
+	encounter.player_hp = 1
+	encounter.player_invincible = 0.0
+	assert(encounter.hurt_player(Vector2.ZERO, 1, true))
+	player.advance_defeat(Actor.DEFEAT_DURATION)
+	encounter.update_hud()
+	assert(encounter.player_condition == Encounter.PlayerCondition.UNCONSCIOUS)
+	assert(encounter.ornate_hud.knockout_screen.visible and encounter.ornate_hud.notice.text.is_empty())
+	encounter.player_hp = 3
+	player.defeat_elapsed = -1.0
+	encounter.player_condition = Encounter.PlayerCondition.ACTIVE
+	encounter.update_hud()
 
 func house_test_key(key: Key) -> InputEventKey:
 	var event := InputEventKey.new()

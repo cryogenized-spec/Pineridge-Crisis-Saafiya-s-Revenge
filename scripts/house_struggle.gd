@@ -3,6 +3,7 @@ extends CanvasLayer
 signal escaped
 signal overwhelmed
 
+var balance := preload("res://balance/jacobs_house.tres")
 var panel: Panel
 var meter: ProgressBar
 var detail: Label
@@ -50,14 +51,14 @@ func style(fill: Color, border: Color) -> StyleBoxFlat:
 
 func start() -> void:
 	holders = 1
-	progress = .14
-	time_left = 4.2
+	progress = balance.starting_progress
+	time_left = balance.single_seconds
 	panel.show()
 	refresh()
 
 func reinforce() -> void:
 	holders = 2
-	time_left = minf(time_left, 2.5)
+	time_left = minf(time_left, balance.double_seconds)
 	refresh()
 
 func active() -> bool:
@@ -70,7 +71,7 @@ func cancel() -> void:
 func press() -> void:
 	if not active():
 		return
-	progress = minf(1.0, progress + (.18 if holders == 1 else .11))
+	progress = minf(1.0, progress + (balance.single_gain if holders == 1 else balance.double_gain))
 	refresh()
 	if progress >= 1.0:
 		cancel()
@@ -79,7 +80,7 @@ func press() -> void:
 func advance(delta: float) -> void:
 	if not active():
 		return
-	progress = maxf(0.0, progress - delta * (.22 if holders == 1 else .33))
+	progress = maxf(0.0, progress - delta * (balance.single_decay if holders == 1 else balance.double_decay))
 	time_left -= delta
 	refresh()
 	if time_left <= 0.0:
