@@ -82,7 +82,8 @@ func page(who: String, words: String, choices: Array[Dictionary]) -> void:
 	var art: Texture2D = null
 	if who == "Household":
 		art = DOWNSTAIRS_ART if floor_name == "ground" else UPSTAIRS_ART
-	district.dialogue.show_dialogue(who, art, [{"text": words, "replies": choices}])
+	var pages: Array[Dictionary] = [{"text": words, "replies": choices}]
+	district.dialogue.show_dialogue(who, art, pages)
 
 func reply(label: String, action: Callable) -> Dictionary:
 	return {"label": label, "action": action}
