@@ -1097,7 +1097,7 @@ func step_armed(looter: Dictionary, delta: float, seen: bool) -> void:
 	battle.rounds[weapon] -= 1
 	looter.cooldown = 1.12
 	floor_decals[floor_number].eject(looter.attachment.burst(direction))
-	battle.audio.play_cue(["beretta_84fs_shot", "cz75_shot", "akm_shot"][weapon])
+	battle.audio.play_cue(Encounter.KIT[weapon].shot)
 	battle.hurt_player(direction, 1, false, floor_decals[floor_number])
 
 func find_subdued(aim: Vector2) -> Dictionary:

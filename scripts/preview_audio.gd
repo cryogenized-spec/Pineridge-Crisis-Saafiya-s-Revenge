@@ -5,7 +5,9 @@ const GAIN_DB := {
 	"beretta_84fs_shot": -7.0,
 	"cz75_shot": -12.0,
 	"akm_shot": -12.0,
-	"shotgun_12ga_shot": -12.0
+	"shotgun_12ga_shot": -12.0,
+	"revolver_shot": -10.0,
+	"revolver_reload": -10.0
 }
 var players: Array[AudioStreamPlayer] = []
 var cached: Dictionary = {}

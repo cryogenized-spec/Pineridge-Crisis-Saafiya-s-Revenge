@@ -145,9 +145,10 @@ func draw_hero_standing(opacity: float) -> void:
 		lower = CROUCH_WALK if gait_moving else CROUCH_IDLE
 	draw_gait_layer(lower, gait_cell(sprite_frame()), travel if gait_moving else gear_heading, size, opacity)
 	var upper := Rect2(gear_frame * Art.CELL, gear_row * Art.CELL, Art.CELL, Art.CELL)
-	var pistol := gear_row in [0, 1]
+	var sidearm := Art.LEFT_SIDEARMS.find(gear_row)
+	var pistol := sidearm >= 0
 	if accessory_main or (pistol and not accessory.is_empty() and gear_frame < 2):
-		var row := 2 if accessory_main else gear_row
+		var row := 2 if accessory_main else (3 if sidearm == 2 else sidearm)
 		var column := int(accessory.is_empty()) if accessory_main else gear_frame
 		var cell := Rect2(column * Art.CELL, row * Art.CELL, Art.CELL, Art.CELL)
 		draw_gait_layer(RIGHT_OFFHAND_CROUCH if crouched else RIGHT_OFFHAND, cell, gear_heading, size, opacity)
@@ -156,6 +157,7 @@ func draw_hero_standing(opacity: float) -> void:
 		return
 	var pose := CROUCH_UPPER if crouched else HERO_UPPER
 	if pistol:
+		upper.position.y = sidearm * Art.CELL
 		pose = LEFT_PISTOL_CROUCH if crouched else LEFT_PISTOL
 	draw_gait_layer(pose, upper, gear_heading, size, opacity)
 

@@ -5,6 +5,7 @@ signal gunfire(at: Vector2)
 signal npc_provoked(target: Dictionary)
 
 const RPG := preload("res://scripts/rpg_profile.gd")
+const LooterProfiles := preload("res://scripts/looter_profiles.gd")
 const CharacterSheet := preload("res://scripts/rpg_panel.gd")
 const Actor = preload("res://scripts/actor.gd")
 const Feedback = preload("res://scripts/character_feedback.gd")
@@ -22,10 +23,12 @@ const OrnateHud = preload("res://scripts/saafiya_hud.gd")
 const SpriteKitReview := preload("res://scenes/sprite_kit_review.tscn")
 const BALANCE := preload("res://balance/jacobs_house.tres")
 
+const REVOLVER := InventoryModel.REVOLVER_SLOT
 const KIT := [
-	{"id":"beretta_84fs", "name":"Beretta 84FS","size":InventoryModel.MAG_CAPACITY[0],"interval":0.24,"travel":2400.0},
-	{"id":"cz75_p07", "name":"CZ 75 P-07","size":InventoryModel.MAG_CAPACITY[1],"interval":0.31,"travel":2200.0},
-	{"id":"norinco_akm", "name":"AKM","size":InventoryModel.MAG_CAPACITY[2],"interval":0.14,"travel":490.0}
+	{"id":"beretta_84fs", "name":"Beretta 84FS","size":InventoryModel.MAG_CAPACITY[0],"interval":0.24,"shot":"beretta_84fs_shot","reload":"beretta_reload"},
+	{"id":"cz75_p07", "name":"CZ 75 P-07","size":InventoryModel.MAG_CAPACITY[1],"interval":0.31,"shot":"cz75_shot","reload":"cz75_reload"},
+	{"id":"norinco_akm", "name":"AKM","size":InventoryModel.MAG_CAPACITY[2],"interval":0.14,"shot":"akm_shot","reload":"akm_reload"},
+	{"id":"sw_revolver_engraved", "name":"Engraved .357 Revolver","size":InventoryModel.REVOLVER_SIZE,"interval":0.38,"shot":"revolver_shot","reload":"revolver_reload"}
 ]
 const ROLES := {
 	"knife":{"life":2,"speed":132.0,"reach":23.0,"prop":"blade_icon"},
@@ -90,6 +93,7 @@ const BOWIE_SWIPES := [
 	preload("res://assets/characters/sprite_kit/saafiya_bowie_swipe_0.png"),
 	preload("res://assets/characters/sprite_kit/saafiya_bowie_swipe_1.png"),
 	preload("res://assets/characters/sprite_kit/saafiya_bowie_swipe_2.png"),
+	preload("res://assets/characters/sprite_kit/saafiya_bowie_swipe_3.png"),
 ]
 const BLADE_STAGGER := 0.55
 const BLADE_RECOIL := 14.0
@@ -106,9 +110,9 @@ var player_invincible := 0.0
 var cooldown := 0.0
 var reload_clock := 0.0
 var slot := 0
-var rounds := [14,0,24]
-var spares := [0, 0, 0]
-var unlocked := [true,false,false]
+var rounds := [14,0,24,0]
+var spares := [0, 0, 0, 0]
+var unlocked := [true,false,false,false]
 var shots_fired := 0
 var shots_hit := 0
 var defeated := 0
@@ -182,6 +186,15 @@ func _ready() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if event.keycode == KEY_F10 and get_tree().current_scene != null:
+		var tree := get_tree()
+		if player_hp > 0:
+			ChapterState.store(tree, self)
+		if tree.root.has_meta(ChapterState.SAVE_KEY):
+			tree.root.set_meta(ChapterState.CONTINUE_SCENE_KEY, tree.current_scene.scene_file_path)
+		get_viewport().set_input_as_handled()
+		tree.change_scene_to_file(ChapterState.TITLE_SCENE)
 		return
 	if event.keycode in [KEY_K, KEY_F7]:
 		kit_review = SpriteKitReview.instantiate()
@@ -274,7 +287,7 @@ func spawn_character(at: Vector2, kind: String, look: int, male_voice: bool = fa
 	add_child(feedback)
 	actors.append({
 		"body":character,"attachment":attachment,"feedback":feedback,
-		"kind":kind,"hp":int(ROLES[kind]["life"]),
+		"kind":kind,"archetype":LooterProfiles.choose(kind, look),"hp":int(ROLES[kind]["life"]),
 		"max":int(ROLES[kind]["life"]),"alerted":false,
 		"cooldown":rng.randf_range(0.4,1.3),"attack":0.0,
 		"windup":0.0,"volley":0,"aim":0.0,
@@ -444,8 +457,16 @@ func equip_quick(index: int) -> void:
 	if index >= 0 and index < inventory.quick_slots.size():
 		equip(inventory.quick_slots[index])
 
+func start_with_revolver() -> void:
+	unlocked[0] = false
+	unlocked[REVOLVER] = true
+	rounds[0] = 0
+	rounds[REVOLVER] = InventoryModel.REVOLVER_SIZE
+	inventory.prepare_revolver()
+	equip(REVOLVER)
+
 func update_reserves() -> void:
-	for weapon in range(InventoryModel.MAGAZINES.size()):
+	for weapon in range(KIT.size()):
 		spares[weapon] = inventory.reserve_count(weapon)
 	update_hud()
 
@@ -474,13 +495,13 @@ func refill() -> void:
 		return
 	if not has_firearm() or not world_interaction_allowed() or inventory_open() or avatar.gesture_time > 0.0:
 		return
-	if inventory.best_magazine(slot, rounds[slot]) < 0:
+	if not inventory.can_reload(slot, rounds[slot]):
 		return
-	var cue := "akm_reload" if slot == 2 else ("beretta_reload" if slot == 0 else "cz75_reload")
+	var cue: String = KIT[slot].reload
 	# Stay in the reload state while this project's replacement clip plays.
 	# Avoid completing early and layering a synthesized 'reset' tone over it.
 	var stream: AudioStream = audio.stream_for(cue)
-	reload_clock = clampf(stream.get_length(),0.65,4.0)
+	reload_clock = clampf(stream.get_length(), 0.65, 4.0) if stream != null else 1.5
 	held_visual.begin_service(reload_clock)
 	audio.play_cue(cue)
 	update_hud()
@@ -514,7 +535,7 @@ func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> vo
 		room.resolve_shot(avatar.position, heading)
 		decals = room.floor_decals[active_house_floor]
 	decals.eject(held_visual.burst(heading))
-	audio.play_cue("beretta_84fs_shot" if slot == 0 else ("cz75_shot" if slot == 1 else "akm_shot"))
+	audio.play_cue(KIT[slot].shot)
 	if room == null:
 		on_gunfire(avatar.position)
 	update_hud()
@@ -550,8 +571,9 @@ func swipe(room: Node2D = null, subdued: Dictionary = {}) -> bool:
 		hit_enemy(target, profile.melee_damage() + int(item == "crowbar"), direction, true, item != "crowbar")
 		audio.play_cue("knife_swipe")
 	if item == "stiletto":
-		var hold_pistol := has_firearm() and slot < 2
-		avatar.play_gesture(BOWIE_SWIPES[slot + 1 if hold_pistol else 0], .42, heading, hold_pistol)
+		var hold_pistol := has_firearm() and slot != 2
+		var pose := (3 if slot == REVOLVER else slot + 1) if hold_pistol else 0
+		avatar.play_gesture(BOWIE_SWIPES[pose], .42, heading, hold_pistol)
 	else:
 		avatar.play_gesture(HERO_SWIPE, .42, heading)
 	cooldown = .55
@@ -800,7 +822,7 @@ func take_loot(entry: Dictionary, pile: Dictionary) -> String:
 		"cash":
 			inventory.add_cash(entry.amount)
 			destination = "wallet"
-		"beretta", "pistol", "rifle":
+		"beretta", "pistol", "rifle", "revolver":
 			if entry.has("recovery"):
 				missing_guns.erase(int(entry.recovery))
 				equip(int(entry.recovery))
@@ -810,7 +832,7 @@ func take_loot(entry: Dictionary, pile: Dictionary) -> String:
 				if not unlocked[index_slot]:
 					unlocked[index_slot] = true
 					rounds[index_slot] = int(KIT[index_slot]["size"])
-					inventory.equipment[["Sidearm", "Backup", "Primary"][index_slot]] = KIT[index_slot]["name"]
+					inventory.equipment[InventoryModel.WEAPON_EQUIPMENT[index_slot]] = KIT[index_slot]["name"]
 					inventory.unlock_quick(index_slot)
 					destination = "equipment"
 				elif not inventory.stow(entry.item):
@@ -1104,15 +1126,21 @@ func attack_character(target: Dictionary, to_avatar: Vector2) -> void:
 	var direction := Vector2.from_angle(to_avatar.angle() + rng.randf_range(-0.24, 0.24))
 	add_shot(target["body"].position + direction * 10.0, direction, false, kind, 510.0 if kind == "slingshot" else 230.0)
 
+func npc_shot_direction(target: Dictionary, aim: float, follow_up: int = 0) -> Vector2:
+	var movement := (2.0 if avatar.gait_running else 1.0) if avatar.gait_moving else 0.0
+	var spread := LooterProfiles.shot_spread(target.get("archetype", "armed_looter"), movement, follow_up)
+	return Vector2.from_angle(aim + rng.randf_range(-spread, spread))
+
 func fire_volley(target: Dictionary) -> void:
 	var body: Actor = target.body
 	var burst_sequence := PISTOL_VOLLEY if target.kind == "pistol" else RIFLE_VOLLEY
+	var follow_up: int = target.volley
 	if target.volley + 1 < burst_sequence.size():
 		target.volley += 1
 		target.windup = burst_sequence[target.volley]
 	else:
 		target.cooldown = rng.randf_range(1.02, 1.35)
-	var direction := Vector2.from_angle(float(target.aim) + rng.randf_range(-0.023, 0.023))
+	var direction := npc_shot_direction(target, float(target.aim), follow_up)
 	if target.kind == "rifle":
 		add_shot(body.position + direction * 12.0, direction, false, "taxi_burst", 425.0, body)
 	else:
@@ -1213,7 +1241,7 @@ func _physics_process(delta: float) -> void:
 	if reload_clock>0:
 		reload_clock=maxf(0.0,reload_clock-delta)
 		if reload_clock <= 0.0:
-			var next := inventory.swap_magazine(slot, rounds[slot])
+			var next := inventory.load_weapon(slot, rounds[slot])
 			if next >= 0:
 				rounds[slot] = next
 			held_visual.finish_service(rounds[slot])

@@ -5,6 +5,7 @@ signal close_requested
 const Actor = preload("res://scripts/actor.gd")
 const Art = preload("res://scripts/sprite_kit_art.gd")
 const WeaponVisual = preload("res://scripts/weapon_visual.gd")
+const Audio := preload("res://scripts/preview_audio.gd")
 const GroundDecals = preload("res://scripts/ground_decals.gd")
 const CREAM := Color("#f4ddc5")
 const TEXT := Color("#cdbab7")
@@ -18,6 +19,7 @@ var preview_world: Node2D
 var mannequin: Actor
 var held: WeaponVisual
 var cases: GroundDecals
+var audio := Audio.new()
 var heading_index := 2
 var gear_mode := false
 var gear_index := 0
@@ -35,6 +37,7 @@ var preview_parts: Array[TextureRect] = []
 func _ready() -> void:
 	layer = 24
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(audio)
 	root = Control.new()
 	root.name = "SpriteKit"
 	add_child(root)
@@ -210,9 +213,14 @@ func _input(event: InputEvent) -> void:
 		KEY_SPACE:
 			if gear_mode:
 				cases.eject(held.burst(Vector2.from_angle(mannequin.facing)))
+				if held.entry().action == "revolver":
+					audio.play_cue("revolver_shot")
 		KEY_R:
 			if gear_mode:
-				held.begin_service(1.2)
+				var cue := audio.stream_for("revolver_reload") if held.entry().action == "revolver" else null
+				held.begin_service(cue.get_length() if cue != null else 1.2)
+				if cue != null:
+					audio.play_cue("revolver_reload")
 		_:
 			return
 	get_viewport().set_input_as_handled()

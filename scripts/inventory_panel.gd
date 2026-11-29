@@ -39,6 +39,8 @@ const CASH_OUT := Rect2(1000, 495, 112, 34)
 const CLOSE := Rect2(1106, 28, 38, 34)
 const ICONS := {
 	"beretta":"res://assets/ui/icons/beretta_84fs.png",
+	"revolver":"res://assets/weapons/Saafiya_Revolver.webp",
+	"revolver_ammo":"res://assets/ui/inventory/357_MAG.jpeg",
 	"pistol":"res://assets/props/rendered/CZ_75+P07.jpeg",
 	"rifle":"res://assets/ui/icons/norinco_akm.png",
 	"beretta_mag":"res://assets/ui/inventory/beretta_mag.tres",
@@ -241,7 +243,7 @@ func paint_grid(canvas: Control, location: String, origin: Vector2, step: int) -
 		var picked: bool = dragging and grabbed.get("from") == location and grabbed.get("index") == i
 		box(canvas, area, area.has_point(pointer), true)
 		draw_icon(canvas, icons[items[i]], area.grow(-4), Color(1, 1, 1, .28 if picked else 1.0))
-		if items[i] in Model.MAGAZINES:
+		if model.is_counted_ammo(items[i]):
 			var rounds := model.magazine_rounds_at(location)[i]
 			var badge := Rect2(area.end - Vector2(20, 15), Vector2(18, 13))
 			canvas.draw_rect(badge, Color("#221c27"))
@@ -283,6 +285,8 @@ func paint_inspection(canvas: Control) -> void:
 	draw_icon(canvas, icons[item], display.grow(-21))
 	text_at(canvas, Vector2(878, 329), Model.ITEM_NAMES[item], TEXT, 21)
 	text_at(canvas, Vector2(878, 354), "%d × %d cells" % [size.x, size.y], MUTED, 13)
+	if item == Model.REVOLVER_AMMO and inspected.get("from", "") in ["bag", "boot"]:
+		text_at(canvas, Vector2(878, 379), "%d loose rounds" % model.magazine_rounds_at(inspected.from)[inspected.index], MUTED, 12)
 	if item in Model.MAGAZINES and inspected.get("from", "") in ["bag", "boot"]:
 		var weapon := Model.MAGAZINES.find(item)
 		text_at(canvas, Vector2(878, 379), "%d / %d packed   ·   %d loose" % [
@@ -359,6 +363,8 @@ func item_tooltip(at: Vector2) -> String:
 	if entry.is_empty():
 		return ""
 	var item: String = entry.item
+	if item == Model.REVOLVER_AMMO and entry.get("from", "") in ["bag", "boot"]:
+		return "%s · %d rounds" % [Model.ITEM_NAMES[item], model.magazine_rounds_at(entry.from)[entry.index]]
 	if item in Model.MAGAZINES and entry.get("from", "") in ["bag", "boot"]:
 		var weapon := Model.MAGAZINES.find(item)
 		return "%s  ·  %d/%d  ·  Right-click to pack" % [
@@ -428,7 +434,7 @@ func grid_drop_ok(location: String, cell: Vector2i) -> bool:
 
 func finish_drag() -> bool:
 	var weapon := Model.WEAPONS.find(grabbed.item)
-	if weapon >= 0 and not model.item_for_slot(["Sidearm", "Backup", "Primary"][weapon]).is_empty():
+	if weapon >= 0 and not model.item_for_slot(Model.WEAPON_EQUIPMENT[weapon]).is_empty():
 		for i in range(QUICK.size()):
 			if QUICK[i].has_point(pointer):
 				model.assign_quick(i, weapon)

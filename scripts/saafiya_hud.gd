@@ -14,12 +14,14 @@ const ANKH := preload("res://assets/ui/vitality/ankh.png")
 const QUICK_ART := [
 	preload("res://assets/ui/icons/beretta_84fs.png"),
 	preload("res://assets/props/rendered/CZ_75+P07.jpeg"),
-	preload("res://assets/ui/icons/norinco_akm.png")
+	preload("res://assets/ui/icons/norinco_akm.png"),
+	preload("res://assets/ui/icons/sw_revolver_engraved.png")
 ]
 const EQUIPPED_NAMEPLATES := [
 	preload("res://assets/ui/nameplates/beretta_84fs.png"),
 	preload("res://assets/ui/nameplates/cz75_p07.png"),
 	preload("res://assets/ui/nameplates/norinco_akm.png"),
+	preload("res://assets/ui/nameplates/sw_revolver_engraved.png"),
 ]
 const ACCESSORY_ART := {
 	"stiletto": preload("res://assets/weapons/Saafiya_Bowie.jpeg"),

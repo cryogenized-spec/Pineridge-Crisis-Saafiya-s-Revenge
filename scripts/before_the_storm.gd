@@ -8,6 +8,10 @@ signal allocate_requested(index: int)
 signal journal_category_changed(index: int)
 
 const ROOT := "res://assets/ui/before_the_storm/"
+const REVOLVER_ICON := preload("res://assets/weapons/Saafiya_Revolver.webp")
+const REVOLVER_AMMO := preload("res://assets/ui/inventory/357_MAG.jpeg")
+const BERETTA_ICON := preload("res://assets/ui/icons/beretta_84fs.png")
+const BERETTA_AMMO := preload("res://assets/ui/inventory/beretta_mag.tres")
 const ROSE := preload("res://assets/ui/before_the_storm/rose_cursor.svg")
 const LABELS := ["Start Mission", "Loadout", "Attributes", "Journal", "Settings", "Exit"]
 const STATS := ["Strength","Endurance","Agility","Perception","Composure","Marksmanship","Dexterity","Stealth","Persuasion","Intimidation"]
@@ -34,6 +38,8 @@ var panel := Rect2()
 var current_art := false
 var font: Font
 var missing := false
+var use_revolver := false
+var sidearm_button: Button
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -54,6 +60,9 @@ func _ready() -> void:
 		var button := make_hit()
 		button.pressed.connect(request_allocation.bind(i))
 		stat_buttons.append(button)
+	sidearm_button = make_hit()
+	sidearm_button.tooltip_text = "Switch starting sidearm · Click or use ← / →"
+	sidearm_button.pressed.connect(toggle_sidearm)
 	resized.connect(relayout)
 	relayout()
 
@@ -96,6 +105,17 @@ func relayout() -> void:
 	for i in range(stat_buttons.size()):
 		stat_buttons[i].visible = page == "attributes"
 		place(stat_buttons[i], box_at(.955,.405+i*.0305,.042,.025))
+	sidearm_button.visible = page == "loadout"
+	place(sidearm_button, sidearm_rect())
+	queue_redraw()
+
+func sidearm_rect() -> Rect2:
+	return box_at(.598,.177,.159,.048)
+
+func toggle_sidearm() -> void:
+	if page != "loadout":
+		return
+	use_revolver = not use_revolver
 	queue_redraw()
 
 func select(index: int) -> void:
@@ -146,6 +166,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_UP: select(selection-1)
 		KEY_DOWN: select(selection+1)
+		KEY_LEFT, KEY_RIGHT:
+			if page != "loadout":
+				return
+			toggle_sidearm()
 		KEY_ENTER, KEY_KP_ENTER: activate(selection)
 		_: return
 	get_viewport().set_input_as_handled()
@@ -175,10 +199,12 @@ func _draw() -> void:
 		draw_attributes()
 	elif page == "journal":
 		draw_journal()
+	elif page == "loadout":
+		draw_loadout()
 	var row := menu_rect(selection)
 	draw_rect(row,Color(1,.03,.15,.065+.025*sin(clock*2.0)))
-	var rose_size := Vector2(panel.size.x*.068,panel.size.y*.026)
-	var center := Vector2(row.position.x+rose_size.x*.54,row.get_center().y)
+	var rose_size := Vector2(panel.size.x*.068,panel.size.x*.068*40.0/96.0)
+	var center := Vector2(row.position.x+rose_size.x*.30,row.get_center().y)
 	var glow := .5+.12*sin(clock*2.4)
 	for offset in [Vector2(-2,0),Vector2(2,0),Vector2(0,-2),Vector2(0,2)]:
 		draw_texture_rect(ROSE,Rect2(center-rose_size*.5+offset,rose_size),false,Color(1,.12,.23,glow*.32))
@@ -217,3 +243,26 @@ func draw_journal() -> void:
 	if not entry.is_empty():
 		var bounds := box_at(.51,.23,.44,.46)
 		draw_multiline_string(font,bounds.position,entry,HORIZONTAL_ALIGNMENT_LEFT,bounds.size.x,maxi(12,int(panel.size.y*.016)),20,Color("#ead1bb"))
+
+func draw_loadout() -> void:
+	var sidearm := sidearm_rect()
+	var icon: Texture2D = REVOLVER_ICON if use_revolver else BERETTA_ICON
+	var ammo: Texture2D = REVOLVER_AMMO if use_revolver else BERETTA_AMMO
+	# Frame the uploaded art inside its equipment tile.
+	if use_revolver:
+		var preview := Vector2(1.62, 1.0) * sidearm.size.y * .87
+		draw_texture_rect_region(icon, Rect2(sidearm.get_center() - preview * .5, preview),
+			Rect2(72, 248, 890, 550))
+	else:
+		var preview := Rect2(sidearm.get_center() - Vector2.ONE * sidearm.size.y * .44,
+			Vector2.ONE * sidearm.size.y * .88)
+		draw_texture_rect(icon, preview, false)
+	if sidearm.has_point(get_local_mouse_position()):
+		draw_rect(sidearm, Color("#ff385f"), false, 1.0, true)
+	var ammo_slots := 1 if use_revolver else 3
+	for index in range(ammo_slots):
+		var bounds := box_at(.355 + index * .067, .375, .054, .034)
+		draw_texture_rect(ammo, bounds.grow(-2), false)
+	var font_size := maxi(11, int(panel.size.y * .016))
+	var description := "Engraved .357  •  15 loose rounds" if use_revolver else "Beretta 84FS  •  3 spare magazines"
+	draw_string(font, box_at(.355,.576,0,0).position, description, -1, -1, font_size, Color("#efccad"))

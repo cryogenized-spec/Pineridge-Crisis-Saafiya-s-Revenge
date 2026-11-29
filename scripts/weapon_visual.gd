@@ -90,7 +90,7 @@ func grip_offset(gear: Dictionary, pose: int) -> Vector2:
 	if not hero_grip:
 		return Vector2(2.9, 5.7 if pose == 0 else 4.3)
 	var point: Vector2 = gear.grips[pose]
-	if catalog_index in [0, 1]:
+	if catalog_index in Art.LEFT_SIDEARMS:
 		point.x = -point.x
 	if wearer.crouched and not (wearer.gesture_time > 0.0 and wearer.gesture_holds_pistol):
 		point.y += 1.67
@@ -161,13 +161,18 @@ func _draw() -> void:
 		var phase := service_progress()
 		show_magazine = phase < 0.47 or phase > 0.55
 		var drop := smoothstep(0.16, 0.43, phase) * (1.0 - smoothstep(0.55, 0.8, phase))
-		var side := -1.0 if hero_grip and catalog_index in [0, 1] else 1.0
+		var side := -1.0 if hero_grip and catalog_index in Art.LEFT_SIDEARMS else 1.0
 		offset = Vector2(-1.8, 4.9 * side) * drop * prop_scale()
 	var texture: Texture2D = COMPACT_RIFLE if compact_rifle else gear.art
 	if show_magazine:
 		_draw_piece(texture, 2, size, offset)
 	_draw_piece(texture, 0, size, Vector2.ZERO)
-	_draw_piece(texture, 1, size, Vector2(cycle_shift() * prop_scale(), 0.0))
+	var action_offset := Vector2(cycle_shift(), 0.0) * prop_scale()
+	if service_age >= 0.0 and gear.action == "revolver":
+		var phase := service_progress()
+		var opened := smoothstep(.12, .3, phase) * (1.0 - smoothstep(.76, .92, phase))
+		action_offset.y = -3.6 * opened * prop_scale()
+	_draw_piece(texture, 1, size, action_offset)
 	draw_set_transform(Vector2.ZERO)
 	if not posing and gear.action != "blade" and shot_age >= 0.0:
 		_draw_burst(gear)

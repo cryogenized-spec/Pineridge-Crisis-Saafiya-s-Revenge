@@ -11,6 +11,7 @@ const ITEM_NAMES := {
 	"phone":"Mobile phone", "keys":"Car keys", "backpack":"Canvas backpack",
 	"water":"Water bottle", "torch":"Battery torch", "jacket":"Spare jacket",
 	"beretta":"Beretta 84FS", "pistol":"CZ 75 P-07", "rifle":"AKM",
+	"revolver":"Engraved .357 Revolver", "revolver_ammo":".357 Magnum rounds",
 	"knife":"Knife", "stiletto":"Laminate-handle Bowie", "cigarettes":"Cigarettes", "pillow_sack":"Pillowcase of valuables", "cudgel":"Cudgel", "brick":"Half-brick", "crowbar":"Crowbar", "grinder":"20V angle grinder", "tool_battery":"20V battery pack", "slingshot":"Slingshot",
 	"runner":"Glass bottle", "glasses":"Sunglasses", "choker":"Choker",
 	"lace":"Black lace top", "coat":"Black jacket", "skirt":"Pleated skirt",
@@ -22,20 +23,25 @@ const ITEM_SIZES := {
 	"phone":Vector2i(1, 2), "backpack":Vector2i(2, 2), "water":Vector2i(1, 2),
 	"torch":Vector2i(1, 2), "jacket":Vector2i(2, 2), "coat":Vector2i(2, 2),
 	"lace":Vector2i(2, 2), "skirt":Vector2i(2, 2), "boots":Vector2i(2, 2),
-	"beretta":Vector2i(2, 1), "pistol":Vector2i(2, 1), "rifle":Vector2i(4, 2),
+	"revolver":Vector2i(2, 1), "beretta":Vector2i(2, 1), "pistol":Vector2i(2, 1), "rifle":Vector2i(4, 2),
 	"knife":Vector2i(1, 2), "stiletto":Vector2i(1, 2), "pillow_sack":Vector2i(2, 2), "cudgel":Vector2i(1, 3), "crowbar":Vector2i(1,3), "grinder":Vector2i(3,2), "brick":Vector2i(2, 1),
 	"slingshot":Vector2i(1, 2), "runner":Vector2i(1, 2)
 }
 const EQUIP_ITEMS := {
 	"Head":["glasses"], "Neck":["choker"], "Torso":["lace"], "Arms":["jacket", "coat"],
 	"Belt":["chain"], "Legs":["skirt"], "Boots":["boots"], "Back":["backpack"],
-	"Sidearm":["beretta"], "Backup":["pistol"], "Primary":["rifle"], "Offhand":["knife", "stiletto", "torch", "crowbar"]
+	"Sidearm":["beretta", "revolver"], "Backup":["pistol"], "Primary":["rifle"], "Offhand":["knife", "stiletto", "torch", "crowbar"]
 }
 const INITIAL_GEAR := {
 	"Head":"glasses", "Neck":"choker", "Torso":"lace", "Arms":"coat", "Belt":"chain",
 	"Legs":"skirt", "Boots":"boots", "Sidearm":"beretta"
 }
-const WEAPONS := ["beretta", "pistol", "rifle"]
+const WEAPONS := ["beretta", "pistol", "rifle", "revolver"]
+const WEAPON_EQUIPMENT := ["Sidearm", "Backup", "Primary", "Sidearm"]
+const REVOLVER_SLOT := 3
+const REVOLVER_SIZE := 5
+const REVOLVER_STACK := 15
+const REVOLVER_AMMO := "revolver_ammo"
 const MAGAZINES := ["beretta_mag", "pistol_mag", "rifle_mag"]
 const MAG_CAPACITY := [13, 12, 24]
 const INVALID := Vector2i(-1, -1)
@@ -85,12 +91,52 @@ func capacity() -> int:
 func magazine_rounds_at(location: String) -> Array[int]:
 	return boot_mag_rounds if location == "boot" else bag_mag_rounds
 
+func is_counted_ammo(item: String) -> bool:
+	return item in MAGAZINES or item == REVOLVER_AMMO
+
+func prepare_revolver() -> void:
+	for index in range(bag.size() - 1, -1, -1):
+		if bag[index] == MAGAZINES[0]:
+			remove("bag", index)
+	stow(REVOLVER_AMMO)
+	equipment["Sidearm"] = ITEM_NAMES.revolver
+	quick_slots[0] = REVOLVER_SLOT
+
 func reserve_count(weapon: int) -> int:
 	var count := 0
+	if weapon == REVOLVER_SLOT:
+		for i in range(bag.size()):
+			if bag[i] == REVOLVER_AMMO:
+				count += bag_mag_rounds[i]
+		return count
 	for i in range(bag.size()):
 		if bag[i] == MAGAZINES[weapon] and bag_mag_rounds[i] > 0:
 			count += 1
 	return count
+
+func can_reload(weapon: int, current: int) -> bool:
+	if weapon == REVOLVER_SLOT:
+		return current < REVOLVER_SIZE and reserve_count(weapon) > 0
+	return best_magazine(weapon, current) >= 0
+
+func load_weapon(weapon: int, current: int) -> int:
+	if weapon != REVOLVER_SLOT:
+		return swap_magazine(weapon, current)
+	var loaded := current
+	for index in range(bag.size() - 1, -1, -1):
+		if bag[index] != REVOLVER_AMMO:
+			continue
+		var count := mini(REVOLVER_SIZE - loaded, bag_mag_rounds[index])
+		loaded += count
+		bag_mag_rounds[index] -= count
+		if bag_mag_rounds[index] == 0:
+			remove("bag", index)
+		if loaded >= REVOLVER_SIZE:
+			break
+	if loaded == current:
+		return -1
+	reserves_changed.emit()
+	return loaded
 
 func best_magazine(weapon: int, current: int) -> int:
 	var best := -1
@@ -186,15 +232,17 @@ func insert(location: String, item: String, cell: Vector2i = INVALID, mag_rounds
 	cells_at(location).append(cell)
 	var weapon := MAGAZINES.find(item)
 	var contents := -1
-	if weapon >= 0:
+	if item == REVOLVER_AMMO:
+		contents = REVOLVER_STACK if mag_rounds < 0 else clampi(mag_rounds, 0, REVOLVER_STACK)
+	elif weapon >= 0:
 		contents = int(MAG_CAPACITY[weapon]) if mag_rounds < 0 else clampi(mag_rounds, 0, MAG_CAPACITY[weapon])
 	magazine_rounds_at(location).append(contents)
-	if location == "bag" and weapon >= 0:
+	if location == "bag" and is_counted_ammo(item):
 		reserves_changed.emit()
 	return true
 
 func remove(location: String, index: int) -> void:
-	var affects_reserve := location == "bag" and items_at(location)[index] in MAGAZINES
+	var affects_reserve := location == "bag" and is_counted_ammo(items_at(location)[index])
 	items_at(location).remove_at(index)
 	cells_at(location).remove_at(index)
 	magazine_rounds_at(location).remove_at(index)

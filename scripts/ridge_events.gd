@@ -74,6 +74,7 @@ func _ready() -> void:
 	add_npc(sed.get_center() + Vector2(0,34), "sprayer", 7, step_sprayer)
 	var officer := add_npc(Vector2(1408, 368), "pistol", 4, step_police)
 	officer.street_police = true
+	officer.archetype = "police"
 	officer.escalated = false
 	level.traffic.patrol_hit.connect(provoke_patrol)
 	battle.npc_provoked.connect(provoke_officer)
@@ -383,6 +384,7 @@ func provoke_patrol(car: Dictionary) -> void:
 			position_at = center + Vector2(70 if i == 0 else -70, gap.y * .4)
 		var officer := add_npc(position_at,"pistol",[4,9][i],step_police)
 		officer.street_police = true
+		officer.archetype = "police"
 		officer.escalated = true
 		officer.shotgun = i == 1
 		officer.loot_item = "" if i == 1 else "pistol"
@@ -416,6 +418,7 @@ func fire_arcade(npc: Dictionary, delta: float, interval: float, cue: String, wi
 	if npc.cooldown > 0.0 or battle.player_hp <= 0:
 		return
 	npc.cooldown = interval
+	heading = battle.npc_shot_direction(npc, heading.angle())
 	for angle in ([-.085,0.0,.085] if wide else [0.0]):
 		battle.add_shot(body.position+heading*12,heading.rotated(angle),false,"street_burst",960.0,body)
 	battle.stage_decals.eject(npc.attachment.burst(heading))

@@ -69,11 +69,14 @@ func throw_spread() -> float:
 
 # Fictional game proficiency scalar; no physical firearm data or calibration.
 func arcade_precision_scale() -> float:
-	var progress := .65 * float(stats[MARKSMANSHIP] - BASE[MARKSMANSHIP])
-	progress += .15 * float(stats[DEXTERITY] - BASE[DEXTERITY])
-	progress += .10 * float(stats[PERCEPTION] - BASE[PERCEPTION])
-	progress += .10 * float(stats[COMPOSURE] - BASE[COMPOSURE])
-	return clampf(1.0 - .45 * progress / (35.0 + absf(progress)), .55, 1.45)
+	return precision_for(stats)
+
+static func precision_for(values: Array) -> float:
+	var progress := .65 * float(values[MARKSMANSHIP] - BASE[MARKSMANSHIP])
+	progress += .15 * float(values[DEXTERITY] - BASE[DEXTERITY])
+	progress += .10 * float(values[PERCEPTION] - BASE[PERCEPTION])
+	progress += .10 * float(values[COMPOSURE] - BASE[COMPOSURE])
+	return clampf(1.0 - .55 * progress / (24.0 + absf(progress)), .55, 1.55)
 
 func snapshot() -> Dictionary:
 	return {"version":2, "stats":stats.duplicate(), "attributes":attributes, "practice":practice.duplicate(), "points":points, "level":level, "xp":xp}
