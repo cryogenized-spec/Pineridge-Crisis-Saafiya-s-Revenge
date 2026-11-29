@@ -70,7 +70,7 @@ static func clear_stage_decals(tree: SceneTree, chapter: String) -> void:
 		by_chapter.erase(chapter)
 
 static func reset(tree: SceneTree) -> void:
-	for key in [SAVE_KEY, DECAL_KEY, PREP_KEY, CONTINUE_SCENE_KEY, RUN_START_KEY]:
+	for key in [SAVE_KEY, DECAL_KEY, PREP_KEY, CONTINUE_SCENE_KEY, RUN_START_KEY, "pineridge_optional_outcomes"]:
 		if tree.root.has_meta(key):
 			tree.root.remove_meta(key)
 
