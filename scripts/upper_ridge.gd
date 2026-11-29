@@ -138,10 +138,15 @@ func advance_stage() -> void:
 	get_tree().change_scene_to_file(NEXT_SCENE)
 
 func cursor_modal() -> bool:
-	return jacobs.dialogue.open or district.dialogue.open or action_held or jacobs.struggle.active()
+	return jacobs.dialogue.open or district.dialogue.open or action_held or jacobs.struggle.active() or district.rescue.meal_open()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if district.rescue.meal_open():
+		if event.keycode in [KEY_E, KEY_ENTER, KEY_SPACE]:
+			district.rescue.close_meal_art()
+		get_viewport().set_input_as_handled()
 		return
 	if jacobs.dialogue.open:
 		if event.keycode == KEY_E:
@@ -228,7 +233,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if jacobs.dialogue.open or district.dialogue.open or action_held or player.road_pose >= 0.0:
+	if jacobs.dialogue.open or district.dialogue.open or district.rescue.meal_open() or action_held or player.road_pose >= 0.0:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		encounter.handle_mouse(event.button_index, get_global_mouse_position(), jacobs if jacobs.indoors() else null)
@@ -266,8 +271,8 @@ func _physics_process(delta: float) -> void:
 	if run and axis.length_squared()>0.0:
 		cadence=1.0-0.48*cos((phase+delta/RUN_CYCLE*0.5)*TAU*2.0)
 	var movement := axis.normalized()*speed*cadence*delta*encounter.profile.walk_scale() * encounter.inventory.tool_weight_scale()
-	encounter.street_suspended = jacobs.indoors() or jacobs.dialogue.open or district.dialogue.open
-	if encounter.inventory_open() or jacobs.dialogue.open or district.dialogue.open or action_held or jacobs.struggle.active():
+	encounter.street_suspended = jacobs.indoors() or jacobs.dialogue.open or district.dialogue.open or district.rescue.meal_open()
+	if encounter.inventory_open() or jacobs.dialogue.open or district.dialogue.open or district.rescue.meal_open() or action_held or jacobs.struggle.active():
 		movement=Vector2.ZERO
 	var tumble := jacobs.stagger_movement(delta)
 	if jacobs.stagger_time > 0.0:
