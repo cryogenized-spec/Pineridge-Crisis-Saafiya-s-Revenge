@@ -9,6 +9,10 @@ const FRIDA_LIMIT := 180.0
 const BROTHER_LIMIT := 240.0
 const DOWNSTAIRS_ART := preload("res://assets/ui/stefan_house/downstairs.svg")
 const UPSTAIRS_ART := preload("res://assets/ui/stefan_house/upstairs.svg")
+const DINING_ART := preload("res://assets/ui/stefan_house/dining.svg")
+const KITCHEN_ART := preload("res://assets/ui/stefan_house/kitchen.svg")
+const BEDROOM_ART := preload("res://assets/ui/stefan_house/bedroom.svg")
+const BATHROOM_ART := preload("res://assets/ui/stefan_house/bathroom.svg")
 const MEAL_ART := "res://assets/ui/stefan_house/a_moment_in_the_sun.png"
 
 var district: Node2D
@@ -78,9 +82,8 @@ func interact() -> bool:
 	show_current()
 	return true
 
-func page(who: String, words: String, choices: Array[Dictionary]) -> void:
-	var art: Texture2D = null
-	if who == "Household":
+func page(who: String, words: String, choices: Array[Dictionary], art: Texture2D = null) -> void:
+	if art == null and who == "Household":
 		art = DOWNSTAIRS_ART if floor_name == "ground" else UPSTAIRS_ART
 	var pages: Array[Dictionary] = [{"text": words, "replies": choices}]
 	district.dialogue.show_dialogue(who, art, pages)
@@ -179,7 +182,7 @@ func finish() -> void:
 	if everyone_safe:
 		page("Stefan", "Please stay for lunch. After today, we could all use a moment in the sun.", [
 			reply("Share a meal and rest", accept_meal),
-			reply("Thank you, but I must go", district.dialogue.close)])
+			reply("Thank you, but I must go", district.dialogue.close)], DINING_ART)
 	else:
 		page("Stefan", "Thank you for coming. We still have a long road ahead.", [reply("Continue", district.dialogue.close)])
 
@@ -198,7 +201,7 @@ func accept_meal() -> void:
 		show_meal_art()
 	else:
 		page("Stefan", "A Moment in the Sun — a meal, a rest, and a family reunited.", [
-			reply("Continue", district.dialogue.close)])
+			reply("Continue", district.dialogue.close)], DINING_ART)
 
 func show_meal_art() -> void:
 	meal_layer = CanvasLayer.new()
