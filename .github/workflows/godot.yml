@@ -81,6 +81,12 @@ jobs:
           engine/Godot_v4.4.1-stable_linux.x86_64 --headless --path . --script tools/reticle_smoke.gd --quit-after 300 2>&1 | tee reticle.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Assertion failed' reticle.log; then exit 1; fi
           grep -F 'Reticle smoke: four families' reticle.log
+      - name: Exercise the title, preparation, and revolver
+        run: |
+          set -o pipefail
+          engine/Godot_v4.4.1-stable_linux.x86_64 --headless --path . --script tools/preparation_smoke.gd --quit-after 300 2>&1 | tee preparation.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Assertion failed' preparation.log; then exit 1; fi
+          grep -F 'Preparation smoke: title routing' preparation.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -95,6 +101,7 @@ jobs:
             refinement.log
             sprite-kit.log
             reticle.log
+            preparation.log
       - name: Install Linux export templates
         if: success()
         run: |

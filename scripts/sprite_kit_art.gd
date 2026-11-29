@@ -5,7 +5,8 @@ const CELL := 128
 const POSE_COLUMNS := 4
 const SPRITES := "res://assets/characters/sprite_kit/"
 const PROP_CELL := Vector2(256, 96)
-const LIVE_SLOTS := [0, 1, 2]
+const LEFT_SIDEARMS := [0, 1, 5]
+const LIVE_SLOTS := [0, 1, 2, 5]
 const CATALOGUE := [
 	{
 		"id": "beretta_84fs", "label": "Beretta 84FS", "action": "slide",

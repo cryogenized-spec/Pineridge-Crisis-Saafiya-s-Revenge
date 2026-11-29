@@ -54,6 +54,10 @@ func _ready() -> void:
 	encounter.level_id = "upper_ridge"
 	encounter.configure(player,world)
 	add_child(encounter)
+	if get_tree().root.has_meta(ChapterState.PREP_KEY):
+		ChapterState.apply_preparation(get_tree(), encounter)
+	elif get_tree().root.get_meta(ChapterState.CONTINUE_SCENE_KEY, "") == scene_file_path:
+		ChapterState.restore(get_tree(), encounter)
 	encounter.gunfire.connect(traffic.react_to_gunfire)
 	traffic.vehicle_clip.connect(encounter.vehicle_clip)
 	jacobs = JacobsHouse.new()

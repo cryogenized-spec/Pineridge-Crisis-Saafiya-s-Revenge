@@ -30,7 +30,7 @@ func advance(delta: float, motion: float) -> void:
 func spread(id: String, dexterity: int, crouched: bool, fatigue: float, extra_radians: float = 0.0, proficiency_scale: float = 1.0) -> float:
 	var tuning: Dictionary = WEAPONS[id]
 	var baseline := float(tuning.base) * maxf(0.4, 1.0 - DEXTERITY_GAIN * (dexterity - 3))
-	baseline *= clampf(proficiency_scale, .55, 1.45)
+	baseline *= clampf(proficiency_scale, .55, 1.55)
 	if crouched:
 		baseline *= CROUCH_SCALE
 	var movement_penalty := float(tuning.walk) * minf(1.0, movement)

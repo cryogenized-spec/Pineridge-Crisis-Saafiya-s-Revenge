@@ -1,6 +1,9 @@
 extends RefCounted
 # Preserve arcade health and inventory across chapter scene changes.
 const SAVE_KEY := "pineridge_chapter_state"
+const PREP_KEY := "pineridge_prepared_run"
+const CONTINUE_SCENE_KEY := "pineridge_continue_scene"
+const TITLE_SCENE := "res://scenes/title_screen.tscn"
 const DECAL_KEY := "pineridge_chapter_decals"
 
 static func store(tree: SceneTree, battle: Node) -> void:
@@ -27,12 +30,12 @@ static func restore(tree: SceneTree, battle: Node) -> void:
 	battle.looter_takedowns = maxi(0, int(saved.get("looter_takedowns", 0)))
 	var ammo: Array=saved.get("rounds",[])
 	var unlocked: Array=saved.get("unlocked",[])
-	for i in range(3):
+	for i in range(battle.KIT.size()):
 		if ammo.size()>i:
 			battle.rounds[i]=clampi(int(ammo[i]),0,int(battle.KIT[i]["size"]))
 		if unlocked.size()>i:
 			battle.unlocked[i]=bool(unlocked[i])
-	battle.slot=clampi(int(saved.get("slot",0)),0,2)
+	battle.slot=clampi(int(saved.get("slot",0)),0,battle.KIT.size()-1)
 	battle.missing_guns.assign(saved.get("missing_guns", []))
 	if not bool(battle.unlocked[battle.slot]):
 		battle.slot=0
@@ -62,6 +65,17 @@ static func clear_stage_decals(tree: SceneTree, chapter: String) -> void:
 		by_chapter.erase(chapter)
 
 static func reset(tree: SceneTree) -> void:
-	for key in [SAVE_KEY, DECAL_KEY]:
+	for key in [SAVE_KEY, DECAL_KEY, PREP_KEY, CONTINUE_SCENE_KEY]:
 		if tree.root.has_meta(key):
 			tree.root.remove_meta(key)
+
+static func apply_preparation(tree: SceneTree, battle: Node) -> void:
+	if not tree.root.has_meta(PREP_KEY):
+		return
+	var prepared: Dictionary = tree.root.get_meta(PREP_KEY)
+	tree.root.remove_meta(PREP_KEY)
+	battle.profile.restore(prepared.profile)
+	if prepared.revolver:
+		battle.start_with_revolver()
+	tree.root.set_meta(CONTINUE_SCENE_KEY, "res://scenes/upper_ridge.tscn")
+	store(tree, battle)

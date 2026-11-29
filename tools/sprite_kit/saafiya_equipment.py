@@ -10,7 +10,7 @@ from people import person, v
 from presets import GEAR, HERO, POSE_NAMES, pose_hands
 
 
-PISTOLS = GEAR[:2]
+PISTOLS = (*GEAR[:2], GEAR[5])
 RIGHT_OFFHAND = (.23, -.18, 1.16)
 RIGHT_STANDALONE = (.20, -.30, 1.19)
 
@@ -56,12 +56,15 @@ def render_equipment(renderer):
         save(atlas(frames, (CELL, CELL), 4), SPRITES / f"saafiya_left_pistol_{stance}.png")
 
         frames = []
-        for gear in PISTOLS:
+        for gear in PISTOLS[:2]:
             for pose in ("ready", "recoil"):
                 hands = (RIGHT_OFFHAND, pistol_hands(gear, pose)[1])
                 frames.append(renderer.render(upper(hands)))
         frames.append(renderer.render(upper((RIGHT_STANDALONE, (-.24, -.08, .98)))))
         frames.append(renderer.render(upper(None)))
+        for pose in ("ready", "recoil"):
+            hands = (RIGHT_OFFHAND, pistol_hands(PISTOLS[2], pose)[1])
+            frames.append(renderer.render(upper(hands)))
         save(atlas(frames, (CELL, CELL), 2), SPRITES / f"saafiya_right_offhand_{stance}.png")
 
     knife = Mesh()
