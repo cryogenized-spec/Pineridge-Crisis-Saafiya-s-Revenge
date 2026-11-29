@@ -488,6 +488,11 @@ func run_house_smoke() -> void:
 	player.position = JacobsHouse.VIEW.position + JacobsHouse.PANTRY_ANCHOR
 	_unhandled_key_input(e)
 	assert(jacobs.pantry_grip and not jacobs.pantry_locked)
+	player.position += Vector2(35,0)
+	_unhandled_key_input(e)
+	assert(not jacobs.pantry_grip and not jacobs.pantry_locked)
+	player.position = JacobsHouse.VIEW.position + JacobsHouse.PANTRY_ANCHOR
+	_unhandled_key_input(e)
 	jacobs.slide_pantry(68.0)
 	assert(lounge.state == "confined" and jacobs.pantry_locked)
 	assert(lounge.condition == JacobsHouse.Condition.RESTRAINED)

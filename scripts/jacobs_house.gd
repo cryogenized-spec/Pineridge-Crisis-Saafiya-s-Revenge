@@ -166,6 +166,9 @@ func destination() -> Vector2:
 	return VIEW.get_center()
 
 func interact() -> bool:
+	if pantry_grip:
+		pantry_grip = false
+		return true
 	var point := hero.position
 	if floor_number == 0:
 		if point.distance_to(OWNER_AT) <= 38.0:
@@ -925,9 +928,6 @@ func draw_pantry_door() -> void:
 		draw_arc(lock + Vector2(3, 3), 3.6, 0, TAU, 14, GOLD, 1.1, true)
 
 func operate_pantry() -> void:
-	if pantry_grip:
-		pantry_grip = false
-		return
 	if pantry_locked:
 		pantry_locked = false
 		for looter in looters:
