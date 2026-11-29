@@ -592,6 +592,15 @@ func run_district_smoke() -> void:
 	saved.restore(profile.snapshot())
 	assert(saved.attributes == profile.attributes and saved.points == profile.points)
 	assert(district.dogs.size() == 7 and district.dogs.filter(func(dog): return dog.breed >= 5).size() == 2)
+	var bark_paths: Array[String] = []
+	for dog in district.dogs:
+		if dog.voice.stream is AudioStreamOggVorbis:
+			bark_paths.append(dog.voice.stream.resource_path)
+			player.position = Vector2(dog.position.x, dog.fence_y)
+			dog.advance(.01)
+			assert(dog.voice.playing and is_equal_approx(dog.voice.pitch_scale, 1.0))
+			dog.voice.stop()
+	assert(bark_paths.size() == 4 and bark_paths.all(func(path): return bark_paths.count(path) == 1))
 	var gate: Dictionary = world.access_points[1]
 	player.position = gate.at + Vector2(0,22)
 	assert(gate.locked and world.fixed_blocked(gate.at))

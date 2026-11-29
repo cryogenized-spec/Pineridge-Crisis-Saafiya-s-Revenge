@@ -8,6 +8,8 @@ The roadside toolbox near the Mustang contains a crowbar, grinder and 20V batter
 
 The street has fenced yards, parking bays, and roofed carports that fade as Saafiya walks underneath. Traffic brakes for live pedestrians at cruise speed. Rushing cars can clip them, carry them briefly across the roof, and leave them knocked down behind the vehicle. Patrols ignore incidental street activity and respond to direct provocation. K9 pickups can deploy a pursuit dog. Yard dogs bark and track movement from inside their fences.
 
+The dog recordings used in Upper Pineridge are German Shepherd Barking by audiopapkin (302356), Free Dog Bark Sound by Dragon Studio (427412) for the Fox Terrier, Barking of a Small Dog by spinopel (393124) for the Jack Russell, and the supplied Pitbull Barking #3 for the Pitbull.
+
 ## Silver sedan and Jacobs pantry
 
 Three looters gather around the silver sedan. Watch for the slowly repositioning sprayer when moving around the car. A hit briefly limits movement and aiming and adds an orange blur. The CZ drop and the Bowie accessory use the supplied art with a transparent green-screen material. The Bowie keeps the existing knife attack animation.

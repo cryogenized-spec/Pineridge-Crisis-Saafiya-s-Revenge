@@ -1,8 +1,15 @@
 extends Node2D
 
 signal contact(dog: Node2D)
+enum Breed { GERMAN_SHEPHERD, ROTTWEILER, PITBULL, BOERBOEL, DOBERMAN, FOX_TERRIER, JACK_RUSSELL, MINIATURE_PINSCHER }
 const BREEDS := ["German Shepherd", "Rottweiler", "Pitbull", "Boerboel", "Doberman", "Fox Terrier", "Jack Russell Terrier", "Miniature Pinscher"]
-const BARK := preload("res://assets/audio/yard_bark.wav")
+const DEFAULT_BARK := preload("res://assets/audio/yard_bark.wav")
+const BARK_RECORDINGS := {
+	Breed.GERMAN_SHEPHERD: preload("res://assets/audio/dog_bark_shepherd.ogg"),
+	Breed.PITBULL: preload("res://assets/audio/dog_bark_pitbull.ogg"),
+	Breed.FOX_TERRIER: preload("res://assets/audio/dog_bark_fox_terrier.ogg"),
+	Breed.JACK_RUSSELL: preload("res://assets/audio/dog_bark_jack_russell.ogg"),
+}
 var breed := 0
 var working := false
 var enclosure := Rect2()
@@ -23,10 +30,11 @@ func _ready() -> void:
 	for i in range(3):
 		frames.append(load("res://assets/characters/dogs/dog_%d_%d.png" % [breed,i]))
 	voice = AudioStreamPlayer2D.new()
-	voice.stream = BARK
+	voice.stream = BARK_RECORDINGS.get(breed, DEFAULT_BARK)
 	voice.max_distance = 250.0
 	voice.volume_db = -17.0
-	voice.pitch_scale = 1.18 if breed >= 5 else .88 + breed * .05
+	if not BARK_RECORDINGS.has(breed):
+		voice.pitch_scale = 1.18 if breed >= 5 else .88 + breed * .05
 	add_child(voice)
 	z_index = 2
 
