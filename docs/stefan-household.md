@@ -19,5 +19,7 @@ Stefan is a former police veteran (exact service history not finalized) and CPF 
 ## Follow-up
 This branch is a dialogue-driven first pass, not a finished two-floor playable house. Physical walkable interiors, bespoke NPC art and animation, complete encounter scripting, uploading the original cinematic lunch artwork and audio, later NPC reappearance, persistent faction consequences, campaign clock, and final numerical balance remain pending. Reuse the established game systems rather than treating this document as a new combat system.
 
-## Interior review (provisional room inventory, not a dimensioned plan)
-Ground floor: domestic entrance, living room, dining room, kitchen, downstairs bathroom. Upper floor: landing, main bedroom, Frida's room, additional family bedroom(s), family bathroom. Preserve the existing exterior footprint and carport. Final room geometry and furnishing layout await review; the current floor selection is deliberately a narrative abstraction.
+## Approved architectural concept — MagicPath study 01
+The user approved the room zoning in MagicPath project 477913178622267392. Ground floor: entrance and circulation, living room, dining room (six-seat table), kitchen, guest bathroom. Upper floor: main bedroom, daughters' rooms, sons' rooms, landing, family bathroom. Preserve the existing carport, established garden and suburban facade. Use cream plaster, timber furniture, warm daylight, patterned textiles and family photographs. Exact dimensions, individual bedroom subdivisions and detailed geometry were not finalized in the approved study.
+
+Room concept artwork: `dining.svg`, `kitchen.svg`, `bedroom.svg`, `bathroom.svg`, plus existing `downstairs.svg` and `upstairs.svg`. The dining artwork is used in the invitation and meal fallback; other room illustrations are available for future presentation. These are stylized SVG concept assets rather than finished OVA backgrounds or walkable geometry.
