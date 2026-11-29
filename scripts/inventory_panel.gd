@@ -29,7 +29,7 @@ const SLOTS := {
 	"Torso":Rect2(366,145,77,63), "Arms":Rect2(366,231,77,63),
 	"Legs":Rect2(366,317,77,63), "Boots":Rect2(366,403,77,63),
 	"Sidearm":Rect2(58,513,74,63), "Backup":Rect2(156,513,74,63),
-	"Primary":Rect2(254,513,74,63), "Knife":Rect2(352,513,74,63)
+	"Primary":Rect2(254,513,74,63), "Offhand":Rect2(352,513,87,63)
 }
 const QUICK := [Rect2(618, 395, 56, 49), Rect2(686, 448, 56, 49),
 	Rect2(618, 501, 56, 49), Rect2(550, 448, 56, 49)]
@@ -68,6 +68,7 @@ var at_car := false
 var taking: Callable
 var active_weapon: Callable
 var contents: Array[Dictionary] = []
+var contents_title := "ON THE GROUND"
 var root: Control
 var board: Surface
 var icons: Dictionary = {}
@@ -111,8 +112,9 @@ func show_inventory(car_access: bool = false) -> void:
 	at_car = car_access
 	show_board()
 
-func show_loot(items: Array[Dictionary], transfer: Callable) -> void:
+func show_loot(items: Array[Dictionary], transfer: Callable, title := "ON THE GROUND") -> void:
 	contents = items
+	contents_title = title
 	taking = transfer
 	at_car = false
 	show_board()
@@ -247,7 +249,7 @@ func paint_grid(canvas: Control, location: String, origin: Vector2, step: int) -
 		canvas.draw_rect(area, Color("#93bd9d") if valid else Color("#c8757b"), false, 2)
 
 func paint_loot(canvas: Control) -> void:
-	text_at(canvas, Vector2(872, 116), "ON THE GROUND", GOLD, 15)
+	text_at(canvas, Vector2(872, 116), contents_title, GOLD, 15)
 	if contents.is_empty():
 		text_at(canvas, LOOT_START + Vector2(6, 27), "Empty", MUTED, 15)
 	for i in range(contents.size()):
@@ -271,6 +273,8 @@ func paint_inspection(canvas: Control) -> void:
 	draw_icon(canvas, icons[item], display.grow(-21))
 	text_at(canvas, Vector2(878, 329), Model.ITEM_NAMES[item], TEXT, 21)
 	text_at(canvas, Vector2(878, 354), "%d × %d cells" % [size.x, size.y], MUTED, 13)
+	if item == "stiletto":
+		text_at(canvas, Vector2(878, 379), "Early 2000s  ·  Good condition  ·  R400", MUTED, 12)
 	canvas.draw_line(Vector2(878, 422), Vector2(1112, 422), TRIM)
 	text_at(canvas, Vector2(878, 452), "E by the Mustang to open its boot.", MUTED, 13)
 	text_at(canvas, Vector2(878, 479), "E by a downed opponent to search.", MUTED, 13)
@@ -412,6 +416,11 @@ func click_at(at: Vector2) -> void:
 			if loot_bounds(i).has_point(at):
 				take_entry(i)
 				break
+	else:
+		var entry := item_at(at)
+		if entry.get("from", "") in ["bag", "boot"] and entry.item in Model.EQUIP_ITEMS.Offhand:
+			if model.equip_item(entry.from, entry.index, "Offhand"):
+				feedback = "Equipped in offhand · Middle click to draw."
 
 func take_entry(index: int) -> void:
 	if not open or not taking.is_valid() or index < 0 or index >= contents.size():

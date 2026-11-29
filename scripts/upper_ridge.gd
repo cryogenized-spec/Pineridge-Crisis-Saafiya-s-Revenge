@@ -136,9 +136,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_3: encounter.equip_quick(2)
 		KEY_4: encounter.equip_quick(3)
 		KEY_I: encounter.toggle_inventory()
-		KEY_X:
-			if not jacobs.indoors():
-				encounter.swipe()
+		KEY_H: encounter.toggle_holster()
+		KEY_X: encounter.swipe(jacobs if jacobs.indoors() else null)
 		KEY_F:
 			var mode := DisplayServer.window_get_mode()
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -147,12 +146,21 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				return
 			if encounter.player_hp > 0 and jacobs.interact():
 				return
+			if not jacobs.indoors() and encounter.player_hp > 0 and player.position.distance_to(World.DRIVER_DOOR) < 28.0:
+				encounter.show_cabin()
+				return
 			if not jacobs.indoors() and player.position.distance_to(World.TRUNK_POINT)<47.0:
 				encounter.show_car_boot()
 				return
 			advance_stage()
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(jacobs) and jacobs.struggle.active():
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			jacobs.struggle.press()
+		if event is InputEventMouseButton or event is InputEventKey:
+			get_viewport().set_input_as_handled()
+		return
 	if not action_held:
 		if event is InputEventKey and event.keycode == KEY_SPACE and event.pressed and not event.echo \
 				and is_instance_valid(jacobs) and jacobs.open_actions():
@@ -172,8 +180,8 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if jacobs.dialogue.open or action_held:
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		encounter.fire_player(get_global_mouse_position(), jacobs if jacobs.indoors() else null)
+	if event is InputEventMouseButton and event.pressed:
+		encounter.handle_mouse(event.button_index, get_global_mouse_position(), jacobs if jacobs.indoors() else null)
 
 func move_to_house_floor(point: Vector2) -> void:
 	player.position = point
@@ -209,13 +217,13 @@ func _physics_process(delta: float) -> void:
 		cadence=1.0-0.48*cos((phase+delta/RUN_CYCLE*0.5)*TAU*2.0)
 	var movement := axis.normalized()*speed*cadence*delta
 	encounter.street_suspended = jacobs.indoors() or jacobs.dialogue.open
-	if encounter.inventory_open() or jacobs.dialogue.open or jacobs.wheel.open:
+	if encounter.inventory_open() or jacobs.dialogue.open or action_held or jacobs.struggle.active():
 		movement=Vector2.ZERO
 	var tumble := jacobs.stagger_movement(delta)
 	if jacobs.stagger_time > 0.0:
 		movement = movement * .36 + tumble
 		run = false
-	if encounter.player_hp <= 0:
+	if encounter.player_hp <= 0 or jacobs.struggle.active():
 		movement=Vector2.ZERO
 	var before: Vector2=player.position
 	var attempt := before+Vector2(movement.x,0)
@@ -225,7 +233,7 @@ func _physics_process(delta: float) -> void:
 	if not movement_blocked(attempt):
 		player.position.y=attempt.y
 	var moved := player.position-before
-	var aim := player.facing if jacobs.wheel.open or not tumble.is_zero_approx() else (get_global_mouse_position()-player.position).angle()
+	var aim := player.facing if action_held or jacobs.struggle.active() or not tumble.is_zero_approx() else (get_global_mouse_position()-player.position).angle()
 	player.animate(delta,moved,aim,low,run)
 	if run and moved.length()>0.01:
 		phase=fposmod(phase+delta/RUN_CYCLE,1.0)
@@ -250,10 +258,13 @@ func _physics_process(delta: float) -> void:
 			npc.position=wanted
 		var walked := npc.position-prev
 		npc.animate(delta,walked,walked.angle() if walked.length_squared()>0.005 else npc.facing,false,false)
+	world.set_cabin_open(encounter.inventory_open() and encounter.inventory_ui.contents_title == "MUSTANG CABIN" and encounter.inventory_ui.taking.is_valid())
 	marker.marker_position=World.EXIT_POINT
 	var ready := can_advance()
 	var side_objective := jacobs.objective()
-	if not side_objective.is_empty():
+	if player.position.distance_to(World.DRIVER_DOOR) < 34.0:
+		objective.text = "E  ·  Open the Mustang driver’s door"
+	elif not side_objective.is_empty():
 		objective.text = side_objective
 	else:
 		objective.text = "E  ·  Continue to the barricaded house" if ready else "Follow the downhill road toward the residential block."
@@ -308,6 +319,23 @@ func run_smoke() -> void:
 func run_house_smoke() -> void:
 	var e := house_test_key(KEY_E)
 	var q := house_test_key(KEY_Q)
+	assert(encounter.inventory.item_for_slot("Offhand").is_empty())
+	player.position = World.DRIVER_DOOR
+	_unhandled_key_input(e)
+	assert(encounter.inventory_ui.contents_title == "MUSTANG CABIN")
+	assert(encounter.inventory.cabin == ["stiletto", "cigarettes"])
+	_unhandled_key_input(e)
+	assert(not encounter.inventory_open() and encounter.inventory.cabin.is_empty())
+	assert(encounter.inventory.bag.has("cigarettes"))
+	assert(encounter.inventory.equip_item("bag", encounter.inventory.bag.find("stiletto"), "Offhand"))
+	encounter.handle_mouse(MOUSE_BUTTON_MIDDLE, player.position)
+	encounter._physics_process(.01)
+	assert(player.accessory == "stiletto" and not player.accessory_main)
+	encounter.toggle_holster()
+	encounter._physics_process(.01)
+	assert(player.accessory_main and not encounter.held_visual.visible)
+	encounter.toggle_holster()
+	encounter.handle_mouse(MOUSE_BUTTON_MIDDLE, player.position)
 	player.position = JacobsHouse.FRONT
 	_unhandled_key_input(e)
 	assert(not jacobs.indoors() and not encounter.inventory.ridge_house_key)
@@ -337,7 +365,7 @@ func run_house_smoke() -> void:
 	_unhandled_key_input(e)
 	assert(jacobs.floor_number == 1 and encounter.street_suspended)
 	assert(player.position == JacobsHouse.VIEW.position + JacobsHouse.ENTRY)
-	assert(jacobs.looters.size() == 6)
+	assert(jacobs.looters.size() == 8)
 	assert(jacobs.looters[0].feedback.alert == "!" and jacobs.looters[1].feedback.caption.begins_with("Ngiyacela"))
 	assert(not movement_blocked(JacobsHouse.VIEW.position + Vector2(448, 128)))
 	var kitchen: Dictionary = jacobs.looters[0]
@@ -395,34 +423,80 @@ func run_house_smoke() -> void:
 	assert(club.down and jacobs.floor_decals[1].records.any(func(record): return record.kind == "pool"))
 	assert(jacobs.floor_decals[2].records.is_empty())
 	var stairs: Dictionary = jacobs.looters[1]
-	jacobs.settle_looter(stairs)
 	var lounge: Dictionary = jacobs.looters[3]
+	assert(lounge.nerve >= 4.0 and jacobs.downstairs_noise == 3)
+	jacobs.wheel_target = lounge
+	jacobs.wheel.present(jacobs.action_scores(lounge))
+	jacobs.choose_action(1)
+	var starting_position: Vector2 = lounge.body.position
+	jacobs.step_custody(lounge, .9, false, 190)
+	assert(lounge.feedback.alert == "?" and lounge.body.position == starting_position)
+	jacobs.step_custody(lounge, 2.2, false, 190)
+	assert(lounge.state == "fleeing")
 	jacobs.settle_looter(lounge)
 	jacobs.wheel_target = lounge
 	jacobs.wheel.present(jacobs.action_scores(lounge))
 	jacobs.choose_action(1)
-	for frame in range(360):
-		jacobs.step_looter(lounge, 1.0 / 60.0)
-		if lounge.escaped:
+	for frame in range(780):
+		jacobs.step_custody(lounge, 1.0 / 60.0, true, 28)
+		if lounge.state == "pantry_wait":
 			break
-	assert(lounge.escaped)
+	assert(lounge.state == "pantry_wait", "The escorted looter should reach the pantry")
+	player.position = JacobsHouse.VIEW.position + JacobsHouse.PANTRY_ANCHOR
+	_unhandled_key_input(e)
+	assert(lounge.state == "confined" and jacobs.pantry_locked)
+	assert(movement_blocked(JacobsHouse.VIEW.position + JacobsHouse.PANTRY_DOOR))
+	player.position = stairs.body.position + Vector2(0, 18)
+	assert(jacobs.try_grab(stairs))
+	jacobs.struggle.advance(.12)
+	assert(jacobs.struggle.progress < .14)
+	var tap := InputEventMouseButton.new()
+	tap.pressed = true
+	tap.button_index = MOUSE_BUTTON_LEFT
+	for step in range(6):
+		_input(tap)
+	assert(not jacobs.struggle.active() and stairs.down and stairs.subdued)
+	encounter.cooldown = 0.0
+	player.position = stairs.body.position + Vector2(0, 20)
+	encounter.handle_mouse(MOUSE_BUTTON_RIGHT, stairs.body.position, jacobs)
+	assert(not stairs.subdued)
 	player.position = JacobsHouse.VIEW.position + JacobsHouse.STAIR
 	_unhandled_key_input(e)
 	assert(jacobs.floor_number == 2 and not encounter.ornate_hud.minimap.visible)
+	assert(jacobs.upstairs_alert and jacobs.looters[4].role == "chair")
 	assert(not jacobs.floor_decals[1].visible and jacobs.floor_decals[2].visible)
 	assert(movement_blocked(JacobsHouse.VIEW.position + JacobsHouse.LOCKED_DOOR))
 	assert(not movement_blocked(JacobsHouse.VIEW.position + Vector2(298, 262)))
-	jacobs._process(.24)
-	assert(jacobs.looters[4].state == "idle" and jacobs.knock_audio.playing)
-	player.position = JacobsHouse.VIEW.position + JacobsHouse.LOOTER_AT + Vector2(0, 32)
-	jacobs._process(.30)
-	assert(jacobs.looters[4].state == "pleading" and not jacobs.knock_audio.playing)
+	encounter.player_hp = 3
+	encounter.player_invincible = 0.0
+	jacobs._process(.06)
+	assert(jacobs.chair_thrown and not jacobs.flying_chair.is_empty())
+	jacobs.step_chair(.55)
+	assert(jacobs.floor_number == 1 and encounter.player_hp == 2)
+	jacobs.step_chair(.78)
+	var landing: Dictionary = jacobs.looters[4]
+	var corner: Dictionary = jacobs.looters[7]
+	assert(landing.house_floor == 1 and corner.house_floor == 1)
+	player.position = landing.body.position + Vector2(0, 13)
+	jacobs.grab_guard = 0.0
+	assert(jacobs.try_grab(landing) and jacobs.try_grab(corner))
+	assert(jacobs.struggle.holders == 2)
+	jacobs.struggle.advance(2.6)
+	assert(not encounter.has_firearm() and corner.stolen == 0)
+	jacobs.settle_looter(corner)
+	player.position = corner.body.position
+	assert(encounter.open_nearby_loot())
+	encounter.inventory_ui.take_all_and_close()
+	assert(encounter.has_firearm() and encounter.missing_guns.is_empty())
+	player.gesture_time = 0.0
+	jacobs.settle_looter(landing)
+	player.position = JacobsHouse.VIEW.position + JacobsHouse.STAIR
 	_unhandled_key_input(e)
-	assert(jacobs.dialogue.open)
-	_unhandled_key_input(e)
-	_unhandled_key_input(e)
-	assert(jacobs.looters[4].state == "waiting" and not jacobs.dialogue.open)
+	player.position = JacobsHouse.VIEW.position + Vector2(305, 250)
+	jacobs._process(.1)
+	assert(not jacobs.looters[6].hidden and jacobs.looters[6].body.visible)
 	jacobs.settle_looter(jacobs.looters[5])
+	jacobs.settle_looter(jacobs.looters[6])
 	player.position = JacobsHouse.VIEW.position + Vector2(607, 311)
 	_unhandled_key_input(e)
 	assert(jacobs.family_safe)

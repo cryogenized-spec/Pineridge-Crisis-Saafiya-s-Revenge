@@ -11,7 +11,7 @@ const ITEM_NAMES := {
 	"phone":"Mobile phone", "keys":"Car keys", "backpack":"Canvas backpack",
 	"water":"Water bottle", "torch":"Battery torch", "jacket":"Spare jacket",
 	"beretta":"Beretta 84FS", "pistol":"CZ 75 P-07", "rifle":"AKM",
-	"knife":"Knife", "cudgel":"Cudgel", "brick":"Brick", "slingshot":"Slingshot",
+	"knife":"Knife", "stiletto":"Gothic stiletto", "cigarettes":"Cigarettes", "pillow_sack":"Pillowcase of valuables", "cudgel":"Cudgel", "brick":"Brick", "slingshot":"Slingshot",
 	"runner":"Glass bottle", "glasses":"Sunglasses", "choker":"Choker",
 	"lace":"Black lace top", "coat":"Black jacket", "skirt":"Pleated skirt",
 	"chain":"Waist chain", "boots":"Black boots",
@@ -23,17 +23,17 @@ const ITEM_SIZES := {
 	"torch":Vector2i(1, 2), "jacket":Vector2i(2, 2), "coat":Vector2i(2, 2),
 	"lace":Vector2i(2, 2), "skirt":Vector2i(2, 2), "boots":Vector2i(2, 2),
 	"beretta":Vector2i(2, 1), "pistol":Vector2i(2, 1), "rifle":Vector2i(4, 2),
-	"knife":Vector2i(1, 2), "cudgel":Vector2i(1, 3), "brick":Vector2i(2, 1),
+	"knife":Vector2i(1, 2), "stiletto":Vector2i(1, 2), "pillow_sack":Vector2i(2, 2), "cudgel":Vector2i(1, 3), "brick":Vector2i(2, 1),
 	"slingshot":Vector2i(1, 2), "runner":Vector2i(1, 2)
 }
 const EQUIP_ITEMS := {
 	"Head":["glasses"], "Neck":["choker"], "Torso":["lace"], "Arms":["jacket", "coat"],
 	"Belt":["chain"], "Legs":["skirt"], "Boots":["boots"], "Back":["backpack"],
-	"Sidearm":["beretta"], "Backup":["pistol"], "Primary":["rifle"], "Knife":["knife"]
+	"Sidearm":["beretta"], "Backup":["pistol"], "Primary":["rifle"], "Offhand":["knife", "stiletto", "torch"]
 }
 const INITIAL_GEAR := {
 	"Head":"glasses", "Neck":"choker", "Torso":"lace", "Arms":"coat", "Belt":"chain",
-	"Legs":"skirt", "Boots":"boots", "Sidearm":"beretta", "Knife":"knife"
+	"Legs":"skirt", "Boots":"boots", "Sidearm":"beretta"
 }
 const WEAPONS := ["beretta", "pistol", "rifle"]
 const MAGAZINES := ["beretta_mag", "pistol_mag", "rifle_mag"]
@@ -49,6 +49,7 @@ var equipment: Dictionary = {}
 var boot_cash_rand := 0
 var quick_slots: Array[int] = [0, -1, -1, -1]
 var ridge_house_key := false
+var cabin: Array[String] = ["stiletto", "cigarettes"]
 
 func _init() -> void:
 	for slot in EQUIP_ITEMS:
@@ -229,7 +230,7 @@ func snapshot() -> Dictionary:
 		"boot":boot.duplicate(), "boot_cells":boot_cells.duplicate(),
 		"backpack_equipped":backpack_equipped, "quick_slots":quick_slots.duplicate(),
 		"equipment":equipment.duplicate(), "boot_cash_rand":boot_cash_rand,
-		"magazines_in_grid":true, "ridge_house_key":ridge_house_key
+		"magazines_in_grid":true, "ridge_house_key":ridge_house_key, "cabin":cabin.duplicate()
 	}
 
 func restore(data: Dictionary) -> void:
@@ -237,6 +238,7 @@ func restore(data: Dictionary) -> void:
 	boot_cash_rand = maxi(0, int(data.get("boot_cash_rand", 0)))
 	backpack_equipped = bool(data.get("backpack_equipped", false))
 	ridge_house_key = bool(data.get("ridge_house_key", false))
+	cabin.assign(data.get("cabin", ["stiletto", "cigarettes"]))
 	for location in ["bag", "boot"]:
 		var fallback: Array = items_at(location).duplicate()
 		if location == "bag" and not data.get("magazines_in_grid", false):
@@ -254,6 +256,8 @@ func restore(data: Dictionary) -> void:
 	for slot in EQUIP_ITEMS:
 		if next_equipment.has(slot):
 			equipment[slot] = str(next_equipment[slot])
+	if not next_equipment.has("Offhand") and next_equipment.get("Knife", "") == ITEM_NAMES.knife:
+		equipment["Offhand"] = ITEM_NAMES.knife
 	var saved_quick: Array = data.get("quick_slots", [])
 	for i in range(mini(quick_slots.size(), saved_quick.size())):
 		quick_slots[i] = clampi(int(saved_quick[i]), -1, WEAPONS.size() - 1)

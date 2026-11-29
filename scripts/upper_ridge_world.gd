@@ -13,6 +13,7 @@ const ROAD_TOP := 382.0
 const ROAD_BOTTOM := 652.0
 const EXIT_POINT := Vector2(2180.0, 522.0)
 const PLAYER_CAR := Rect2(213.0,457.0,108.0,43.0)
+const DRIVER_DOOR := Vector2(275,515)
 const TRUNK_POINT := Vector2(202.0,512.0)
 const CAR_LENGTH := 108.0
 const CAR_WIDTH := 43.0
@@ -28,6 +29,12 @@ var parked: Array[Rect2] = [
 ]
 var fixed_obstacles: Array[Rect2] = []
 var vehicle_marks := {}
+var cabin_open := false
+
+func set_cabin_open(value: bool) -> void:
+	if value != cabin_open:
+		cabin_open = value
+		queue_redraw()
 
 func _ready() -> void:
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
@@ -97,6 +104,11 @@ func _draw() -> void:
 	for i in range(parked.size()):
 		Art.vehicle(self, parked[i], PARKED_ART[i], PARKED_FACING[i])
 		Damage.draw(self, parked[i], PARKED_ART[i], PARKED_FACING[i], vehicle_marks.get(i, {}))
+	if cabin_open:
+		var door := PackedVector2Array([Vector2(260,495), Vector2(269,496), Vector2(284,517), Vector2(278,522)])
+		draw_colored_polygon(door, Color("#282437"))
+		door.append(door[0])
+		draw_polyline(door, Color("#beaa95"), 1.4, true)
 	draw_string(ThemeDB.fallback_font,TRUNK_POINT+Vector2(-18,-21),"SAAFIYA'S MUSTANG",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#f1dfc3"))
 	# Environmental signposting, not tactical markers.
 	draw_sign(Vector2(192,390),"UPPER RIDGE")

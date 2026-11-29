@@ -9,6 +9,10 @@ const HERO_DEFEAT := preload("res://assets/characters/sprite_kit/saafiya_defeat.
 const CROUCH_IDLE := preload("res://assets/characters/sprite_kit/saafiya_crouch_idle.png")
 const CROUCH_WALK := preload("res://assets/characters/sprite_kit/saafiya_crouch_walk.png")
 const CROUCH_UPPER := preload("res://assets/characters/sprite_kit/saafiya_crouch_upper.png")
+const OFFHAND_UPPER := preload("res://assets/characters/sprite_kit/saafiya_offhand.png")
+const STILETTO_ICON := preload("res://assets/ui/inventory/stiletto.png")
+const KNIFE_ICON := preload("res://assets/ui/icons/fairbairn_sykes.png")
+const TORCH_ICON := preload("res://assets/ui/inventory/torch.png")
 const DEFEAT_TILE := 192
 const DEFEAT_DURATION := 1.05
 const TILE := 128
@@ -56,6 +60,9 @@ var defeat_heading := 0.0
 var gear_row := 0
 var gear_frame := 0
 var gear_heading := 0.0
+var accessory := ""
+var accessory_main := false
+var accessory_lit := false
 var facing := 0.0
 var travel := 0.0
 var stride := 0.0
@@ -130,7 +137,24 @@ func draw_hero_standing(opacity: float) -> void:
 		lower = CROUCH_WALK if gait_moving else CROUCH_IDLE
 	draw_gait_layer(lower, gait_cell(sprite_frame()), travel if gait_moving else gear_heading, size, opacity)
 	var upper := Rect2(gear_frame * Art.CELL, gear_row * Art.CELL, Art.CELL, Art.CELL)
+	if accessory_main or not accessory.is_empty():
+		var column: int = 0 if not accessory_main else {"torch":2, "":3}.get(accessory, 1)
+		draw_gait_layer(OFFHAND_UPPER, Rect2(column * Art.CELL, 0, Art.CELL, Art.CELL), gear_heading, size, opacity)
+		if not accessory.is_empty():
+			draw_accessory(opacity)
+		return
 	draw_gait_layer(CROUCH_UPPER if crouched else HERO_UPPER, upper, gear_heading, size, opacity)
+
+func draw_accessory(opacity: float) -> void:
+	var prop := STILETTO_ICON
+	if accessory == "knife":
+		prop = KNIFE_ICON
+	elif accessory == "torch":
+		prop = TORCH_ICON
+	var mount := Vector2(8, -4) if not accessory_main else Vector2(7, 5)
+	draw_set_transform(mount.rotated(gear_heading), gear_heading + PI * .5)
+	draw_texture_rect(prop, Rect2(-5, -5, 10, 10), false, Color(1, 1, 1, opacity))
+	draw_set_transform(Vector2.ZERO)
 
 func draw_action(progress: float, heading: float) -> void:
 	var frame := clampi(roundi(progress * 11.0), 0, 11)
@@ -256,6 +280,11 @@ func animate(delta: float, displacement: Vector2, aim_angle: float, low: bool = 
 	queue_redraw()
 
 func _draw() -> void:
+	if hero and accessory_lit and defeat_elapsed < 0.0:
+		var beam := PackedVector2Array([Vector2(7, -4), Vector2(102, -25), Vector2(107, -4), Vector2(102, 17)])
+		for i in range(beam.size()):
+			beam[i] = beam[i].rotated(gear_heading)
+		draw_polygon(beam, PackedColorArray([Color(1,.90,.68,.28), Color(1,.88,.62,.04), Color(1,.90,.68,.09), Color(1,.88,.62,.04)]))
 	draw_circle(Vector2(2,3),10,Color(0.09,0.07,0.12,0.27),true,-1,true)
 	if hero:
 		draw_hero()
