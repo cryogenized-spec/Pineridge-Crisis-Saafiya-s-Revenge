@@ -5,6 +5,10 @@ from hashlib import sha256
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPECTED = {
+    "assets/audio/dog_bark_shepherd.ogg": ("16c98449f1351cdc7a69ff72e3a20f0b70230db82e481aca3afae63be940ae0f", 15925),
+    "assets/audio/dog_bark_fox_terrier.ogg": ("28f872e8d13bae5c1f269fe2515d869e6a0cabcdbd1ea40df37d8a7bd2dae4ec", 17898),
+    "assets/audio/dog_bark_jack_russell.ogg": ("8ad76ce6d179eb76de49ee6d36a880c4cec84a6b56ac255f69d160a96b8ed2ab", 14111),
+    "assets/audio/dog_bark_pitbull.ogg": ("e243cb3b374dcb045382b307917b0841fe9e198ea9bd0d1152cf2bfb4d371440", 13624),
     "assets/audio/akm_reload.ogg": ("bacd2ba5abf5dc7c654f42552cc1ba7c78fb2bacbe0f1eee47ffeffc95c37ecc", 50645),
     "assets/audio/akm_shot.mp3": ("a1771f4e3dd34c1f9a6f19d933eac4ce4b3c31d774d6d349459415538b1ea273", 41212),
     "assets/audio/beretta_84fs_shot.ogg": ("69ad4ebeaa3111be777afe633442e658239db1a76f4b09afbb1c0352751fc6ed", 52785),

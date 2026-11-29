@@ -50,10 +50,20 @@ func _ready() -> void:
 	orange.hide()
 	var small_first := rng.randi_range(0,world.enclosures.size() - 1)
 	var small_second := (small_first + rng.randi_range(1,world.enclosures.size() - 1)) % world.enclosures.size()
+	var large_breeds: Array[int] = [Dog.Breed.GERMAN_SHEPHERD, Dog.Breed.ROTTWEILER, Dog.Breed.PITBULL,
+		Dog.Breed.BOERBOEL, Dog.Breed.DOBERMAN]
 	for i in range(world.enclosures.size()):
 		var bounds := world.enclosures[i]
 		var fence := bounds.end.y - 12.0 if i < World.LOTS.size() else bounds.position.y + 9.0
-		var breed := rng.randi_range(5,7) if i in [small_first, small_second] else rng.randi_range(0,4)
+		var breed: int
+		if i == small_first:
+			breed = Dog.Breed.FOX_TERRIER
+		elif i == small_second:
+			breed = Dog.Breed.JACK_RUSSELL
+		else:
+			var pick := rng.randi_range(0, large_breeds.size() - 1)
+			breed = large_breeds[pick]
+			large_breeds.remove_at(pick)
 		var spot := Vector2(bounds.position.x + 57.0 + i * 32.0, fence + (-29.0 if i < World.LOTS.size() else 27.0))
 		add_dog(breed, spot, bounds, fence)
 	var sed := World.SILVER_CAR
