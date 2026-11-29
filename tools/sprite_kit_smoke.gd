@@ -10,6 +10,11 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
+	var inventory := preload("res://scripts/inventory_model.gd").new()
+	inventory.restore({"bag":["pistol_mag"], "magazines_in_grid":true})
+	assert(inventory.reserve_count(1) == 1 and inventory.bag_mag_rounds[0] == inventory.MAG_CAPACITY[1])
+	assert(inventory.swap_magazine(1, 5) == inventory.MAG_CAPACITY[1])
+	assert(inventory.bag_mag_rounds[0] == 5 and inventory.swap_magazine(1, 5) == -1)
 	var level := UPPER.instantiate()
 	root.add_child(level)
 	var battle: Node = level.encounter
@@ -129,20 +134,45 @@ func run() -> void:
 	battle.equip_quick(3)
 	hero.animate(.5, Vector2.ZERO, hero.facing)
 	battle.cooldown = 0.0
+	battle.rounds[1] = 1
 	battle.fire_player()
-	assert(visual.entry().id == "cz75_p07" and visual.cycle_shift() < -1.0)
+	assert(battle.rounds[1] == 0 and visual.entry().id == "cz75_p07")
+	assert(visual.grip_offset(visual.entry(), 0).x < 0.0 and visual.cycle_shift() < -1.0)
+	visual._process(0.01)
+	visual._process(0.4)
+	assert(visual.slide_locked and visual.cycle_shift() < -1.0 and visual.pose_frame() == 0)
 	battle.refill()
 	assert(battle.reload_clock > 0.0 and visual.service_age == 0.0)
 	visual._process(float(battle.reload_clock) * 0.35)
 	assert(visual.pose_frame() == 2)
-	var spent: int = battle.rounds[1]
 	battle.fire_player()
-	assert(battle.rounds[1] == spent)
+	assert(battle.rounds[1] == 0 and visual.cycle_shift() < -1.0)
+	battle.cancel_reload()
+	assert(visual.slide_locked and battle.spares[1] == 1 and battle.rounds[1] == 0)
+	battle.refill()
+	visual._process(float(battle.reload_clock) * 0.94)
+	assert(is_zero_approx(visual.cycle_shift()) and visual.pose_frame() == 3)
 	battle.street_suspended = true
 	battle._physics_process(battle.reload_clock + 0.01)
 	battle.street_suspended = false
 	assert(battle.rounds[1] == int(battle.KIT[1].size) and battle.spares[1] == 0)
-	assert("pistol_mag" not in battle.inventory.bag)
+	assert(not visual.slide_locked and is_zero_approx(visual.cycle_shift()))
+	var retained: int = battle.inventory.bag.find("pistol_mag")
+	assert(retained >= 0 and battle.inventory.bag_mag_rounds[retained] == 0)
+	assert(battle.inventory.move_item("bag", retained, "boot", battle.inventory.INVALID))
+	var boot_index: int = battle.inventory.boot.find("pistol_mag")
+	assert(battle.inventory.boot_mag_rounds[boot_index] == 0)
+	assert(battle.inventory.take_from_boot(boot_index))
+	retained = battle.inventory.bag.find("pistol_mag")
+	battle.toggle_inventory()
+	var pack := InputEventMouseButton.new()
+	pack.button_index = MOUSE_BUTTON_RIGHT
+	pack.pressed = true
+	pack.position = ui.BAG + Vector2(battle.inventory.bag_cells[retained]) * ui.CELL + Vector2.ONE * 24.0
+	ui.point_input(pack)
+	assert(battle.inventory.bag_mag_rounds[retained] == int(battle.KIT[1].size))
+	assert(battle.spares[1] == 1 and battle.inventory.loose_rounds[1] == 4)
+	battle.toggle_inventory()
 
 	var target: Dictionary = battle.actors[0]
 	if target.down:
@@ -150,6 +180,19 @@ func run() -> void:
 	if target.down:
 		target = battle.actors[2]
 	assert(not target.down)
+	var target_body: Actor = target.body
+	target.hp = maxi(3, target.hp)
+	target.windup = 0.2
+	target_body.position = Vector2(600, 512)
+	var impact_point := target_body.position
+	battle.hit_enemy(target, 1, Vector2.RIGHT, true, true)
+	assert(target.windup == 0.0 and target.reaction > 0.5 and target_body.reaction_phase == 0.0)
+	var expected_records := records.size() + 1
+	for i in range(6):
+		battle.update_character(target, .08)
+	assert(target_body.position.x > impact_point.x)
+	assert(records.size() == expected_records and records[-1].kind == "pool")
+	assert(Vector2(records[-1].point).distance_to(impact_point) <= battle.BLADE_RECOIL)
 	var prior := records.size()
 	battle.hit_enemy(target, int(target.hp), Vector2.RIGHT)
 	assert(target.down and records.size() == prior + 7)
@@ -194,6 +237,8 @@ func run() -> void:
 	assert(house.encounter.unlocked[1] and house.encounter.inventory.equipment["Backup"] == pistol_name)
 	assert(house.encounter.inventory.quick_slots == [0, -1, -1, 1])
 	assert(house.encounter.inventory.bag_cells[0] == Vector2i(3, 2))
+	assert(house.encounter.inventory.bag_mag_rounds[retained] == int(house.encounter.KIT[1].size))
+	assert(house.encounter.inventory.loose_rounds[1] == 4)
 	assert(house.encounter.stage_decals.records.is_empty())
 	house.free()
 	var revisit := UPPER.instantiate()

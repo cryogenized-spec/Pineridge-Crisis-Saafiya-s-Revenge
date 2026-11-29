@@ -43,6 +43,7 @@ static func restore(tree: SceneTree, battle: Node) -> void:
 			battle.inventory.unlock_quick(i)
 	if is_instance_valid(battle.held_visual):
 		battle.held_visual.choose_slot(battle.slot)
+		battle.held_visual.sync_ammo(battle.rounds[battle.slot])
 	battle.update_hud()
 
 static func stage_decals(tree: SceneTree, chapter: String) -> Array[Dictionary]:

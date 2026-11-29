@@ -37,6 +37,7 @@ const INITIAL_GEAR := {
 }
 const WEAPONS := ["beretta", "pistol", "rifle"]
 const MAGAZINES := ["beretta_mag", "pistol_mag", "rifle_mag"]
+const MAG_CAPACITY := [13, 12, 24]
 const INVALID := Vector2i(-1, -1)
 
 var cash_rand := 0
@@ -44,6 +45,9 @@ var bag: Array[String] = []
 var boot: Array[String] = []
 var bag_cells: Array[Vector2i] = []
 var boot_cells: Array[Vector2i] = []
+var bag_mag_rounds: Array[int] = []
+var boot_mag_rounds: Array[int] = []
+var loose_rounds := MAG_CAPACITY.duplicate()
 var backpack_equipped := false
 var equipment: Dictionary = {}
 var boot_cash_rand := 0
@@ -74,12 +78,49 @@ func tool_weight_scale() -> float:
 func capacity() -> int:
 	return BACKPACK_CAPACITY if backpack_equipped else BASE_CAPACITY
 
-func use_magazine(weapon: int) -> bool:
-	var index := bag.find(MAGAZINES[weapon])
+func magazine_rounds_at(location: String) -> Array[int]:
+	return boot_mag_rounds if location == "boot" else bag_mag_rounds
+
+func reserve_count(weapon: int) -> int:
+	var count := 0
+	for i in range(bag.size()):
+		if bag[i] == MAGAZINES[weapon] and bag_mag_rounds[i] > 0:
+			count += 1
+	return count
+
+func best_magazine(weapon: int, current: int) -> int:
+	var best := -1
+	var most := current
+	for i in range(bag.size()):
+		if bag[i] == MAGAZINES[weapon] and bag_mag_rounds[i] > most:
+			best = i
+			most = bag_mag_rounds[i]
+	return best
+
+func swap_magazine(weapon: int, current: int) -> int:
+	var index := best_magazine(weapon, current)
 	if index < 0:
-		return false
-	remove("bag", index)
-	return true
+		return -1
+	var loaded := bag_mag_rounds[index]
+	bag_mag_rounds[index] = clampi(current, 0, MAG_CAPACITY[weapon])
+	reserves_changed.emit()
+	return loaded
+
+func pack_magazine(location: String, index: int) -> int:
+	var items := items_at(location)
+	if index < 0 or index >= items.size():
+		return 0
+	var weapon := MAGAZINES.find(items[index])
+	if weapon < 0:
+		return 0
+	var contents := magazine_rounds_at(location)
+	var added := mini(int(loose_rounds[weapon]), int(MAG_CAPACITY[weapon]) - contents[index])
+	if added > 0:
+		contents[index] += added
+		loose_rounds[weapon] -= added
+		if location == "bag":
+			reserves_changed.emit()
+	return added
 
 func import_legacy_reserves(reserves: Array, unlocked: Array) -> void:
 	for weapon in range(mini(reserves.size(), MAGAZINES.size())):
@@ -130,7 +171,7 @@ func first_open(location: String, item: String) -> Vector2i:
 				return cell
 	return INVALID
 
-func insert(location: String, item: String, cell: Vector2i = INVALID) -> bool:
+func insert(location: String, item: String, cell: Vector2i = INVALID, mag_rounds: int = -1) -> bool:
 	if not ITEM_NAMES.has(item):
 		return false
 	if cell == INVALID:
@@ -139,7 +180,12 @@ func insert(location: String, item: String, cell: Vector2i = INVALID) -> bool:
 		return false
 	items_at(location).append(item)
 	cells_at(location).append(cell)
-	if location == "bag" and item in MAGAZINES:
+	var weapon := MAGAZINES.find(item)
+	var contents := -1
+	if weapon >= 0:
+		contents = int(MAG_CAPACITY[weapon]) if mag_rounds < 0 else clampi(mag_rounds, 0, MAG_CAPACITY[weapon])
+	magazine_rounds_at(location).append(contents)
+	if location == "bag" and weapon >= 0:
 		reserves_changed.emit()
 	return true
 
@@ -147,6 +193,7 @@ func remove(location: String, index: int) -> void:
 	var affects_reserve := location == "bag" and items_at(location)[index] in MAGAZINES
 	items_at(location).remove_at(index)
 	cells_at(location).remove_at(index)
+	magazine_rounds_at(location).remove_at(index)
 	if affects_reserve:
 		reserves_changed.emit()
 
@@ -160,7 +207,7 @@ func move_item(from: String, index: int, to: String, cell: Vector2i) -> bool:
 			return false
 		cells_at(to)[index] = cell
 	else:
-		if not insert(to, item, cell):
+		if not insert(to, item, cell, magazine_rounds_at(from)[index]):
 			return false
 		remove(from, index)
 	return true
@@ -242,7 +289,8 @@ func snapshot() -> Dictionary:
 		"boot":boot.duplicate(), "boot_cells":boot_cells.duplicate(),
 		"backpack_equipped":backpack_equipped, "quick_slots":quick_slots.duplicate(),
 		"equipment":equipment.duplicate(), "boot_cash_rand":boot_cash_rand,
-		"magazines_in_grid":true, "ridge_house_key":ridge_house_key, "cabin":cabin.duplicate(), "tool_charge":tool_charge
+		"bag_mag_rounds":bag_mag_rounds.duplicate(), "boot_mag_rounds":boot_mag_rounds.duplicate(),
+		"loose_rounds":loose_rounds.duplicate(), "magazines_in_grid":true, "ridge_house_key":ridge_house_key, "cabin":cabin.duplicate(), "tool_charge":tool_charge
 	}
 
 func restore(data: Dictionary) -> void:
@@ -252,6 +300,9 @@ func restore(data: Dictionary) -> void:
 	ridge_house_key = bool(data.get("ridge_house_key", false))
 	tool_charge = clampi(int(data.get("tool_charge", 3)),0,3)
 	cabin.assign(data.get("cabin", ["stiletto", "cigarettes"]))
+	var saved_loose: Array = data.get("loose_rounds", MAG_CAPACITY)
+	for i in range(loose_rounds.size()):
+		loose_rounds[i] = maxi(0, int(saved_loose[i])) if i < saved_loose.size() else 0
 	for location in ["bag", "boot"]:
 		var fallback: Array = items_at(location).duplicate()
 		if location == "bag" and not data.get("magazines_in_grid", false):
@@ -260,11 +311,14 @@ func restore(data: Dictionary) -> void:
 		var positions: Array = data.get(location + "_cells", [])
 		items_at(location).clear()
 		cells_at(location).clear()
+		var contents: Array = data.get(location + "_mag_rounds", [])
+		magazine_rounds_at(location).clear()
 		for i in range(previous.size()):
 			var cell: Vector2i = positions[i] if i < positions.size() else INVALID
 			var item := str(previous[i])
-			if not insert(location, item, cell):
-				insert(location, item)
+			var mag_rounds := int(contents[i]) if i < contents.size() else -1
+			if not insert(location, item, cell, mag_rounds):
+				insert(location, item, INVALID, mag_rounds)
 	var next_equipment: Dictionary = data.get("equipment", {})
 	for slot in EQUIP_ITEMS:
 		if next_equipment.has(slot):

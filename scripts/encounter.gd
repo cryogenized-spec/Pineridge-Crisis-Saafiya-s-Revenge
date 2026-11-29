@@ -21,9 +21,9 @@ const SpriteKitReview := preload("res://scenes/sprite_kit_review.tscn")
 const BALANCE := preload("res://balance/jacobs_house.tres")
 
 const KIT := [
-	{"name":"Beretta 84FS","size":13,"interval":0.24,"travel":2400.0},
-	{"name":"CZ 75 P-07","size":12,"interval":0.31,"travel":2200.0},
-	{"name":"AKM","size":24,"interval":0.14,"travel":490.0}
+	{"name":"Beretta 84FS","size":InventoryModel.MAG_CAPACITY[0],"interval":0.24,"travel":2400.0},
+	{"name":"CZ 75 P-07","size":InventoryModel.MAG_CAPACITY[1],"interval":0.31,"travel":2200.0},
+	{"name":"AKM","size":InventoryModel.MAG_CAPACITY[2],"interval":0.14,"travel":490.0}
 ]
 const ROLES := {
 	"knife":{"life":2,"speed":132.0,"reach":23.0,"prop":"blade_icon"},
@@ -78,6 +78,13 @@ const SLING_POSES := {
 	10:preload("res://assets/characters/reactions/slingshot_10.png")
 }
 const HERO_SWIPE := preload("res://assets/characters/sprite_kit/saafiya_swipe.png")
+const BOWIE_SWIPES := [
+	preload("res://assets/characters/sprite_kit/saafiya_bowie_swipe_0.png"),
+	preload("res://assets/characters/sprite_kit/saafiya_bowie_swipe_1.png"),
+	preload("res://assets/characters/sprite_kit/saafiya_bowie_swipe_2.png"),
+]
+const BLADE_STAGGER := 0.55
+const BLADE_RECOIL := 14.0
 const HERO_PICKUP := preload("res://assets/characters/sprite_kit/saafiya_pickup.png")
 const RIFLE_VOLLEY := [0.48, 0.26, 0.26]
 const KNIFE_RADIUS := 33.0
@@ -145,6 +152,7 @@ func _ready() -> void:
 	held_visual.configure(avatar as Actor)
 	held_visual.z_index = 6
 	add_child(held_visual)
+	held_visual.sync_ammo(rounds[slot])
 	spawn_group(false)
 	inventory.reserves_changed.connect(update_reserves)
 	update_reserves()
@@ -412,6 +420,7 @@ func equip(number: int) -> void:
 		offhand_drawn = false
 	if is_instance_valid(held_visual):
 		held_visual.choose_slot(slot)
+		held_visual.sync_ammo(rounds[slot])
 	reload_clock = 0.0
 	audio.play_cue("pickup")
 	if inventory_open():
@@ -424,7 +433,7 @@ func equip_quick(index: int) -> void:
 
 func update_reserves() -> void:
 	for weapon in range(InventoryModel.MAGAZINES.size()):
-		spares[weapon] = inventory.bag.count(InventoryModel.MAGAZINES[weapon])
+		spares[weapon] = inventory.reserve_count(weapon)
 	update_hud()
 
 func handle_inventory_shortcut(key: int) -> bool:
@@ -450,7 +459,9 @@ func refill() -> void:
 	if player_hp <= 0:
 		restart_stage()
 		return
-	if not has_firearm() or reload_clock > 0.0 or spares[slot] <= 0 or rounds[slot] >= int(KIT[slot]["size"]):
+	if not has_firearm() or reload_clock > 0.0 or inventory_open() or avatar.gesture_time > 0.0:
+		return
+	if inventory.best_magazine(slot, rounds[slot]) < 0:
 		return
 	var cue := "akm_reload" if slot == 2 else ("beretta_reload" if slot == 0 else "cz75_reload")
 	# Stay in the reload state while this project's replacement clip plays.
@@ -459,6 +470,7 @@ func refill() -> void:
 	reload_clock = clampf(stream.get_length(),0.65,4.0)
 	held_visual.begin_service(reload_clock)
 	audio.play_cue(cue)
+	update_hud()
 
 func restart_stage() -> void:
 	ChapterState.clear_stage_decals(get_tree(), level_id)
@@ -471,6 +483,7 @@ func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> vo
 		audio.play_cue("reset")
 		return
 	rounds[slot] -= 1
+	held_visual.sync_ammo(rounds[slot])
 	cooldown = float(KIT[slot]["interval"])
 	shots_fired += 1
 	var aim := get_global_mouse_position() if aim_override == Vector2.INF else aim_override
@@ -496,7 +509,8 @@ func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> vo
 func swipe(room: Node2D = null, subdued: Dictionary = {}) -> bool:
 	if (street_suspended and room == null) or finished or player_hp <= 0 or cooldown > 0.0 or reload_clock > 0.0 or inventory_open():
 		return false
-	if not inventory.item_for_slot("Offhand") in ["knife", "stiletto", "crowbar"] or avatar.gesture_time > 0.0:
+	var item := inventory.item_for_slot("Offhand")
+	if not item in ["knife", "stiletto", "crowbar"] or avatar.gesture_time > 0.0:
 		return false
 	var target: Dictionary = {}
 	var reach := KNIFE_RADIUS
@@ -519,9 +533,14 @@ func swipe(room: Node2D = null, subdued: Dictionary = {}) -> bool:
 	if not target.is_empty():
 		var offset: Vector2 = target.body.position - avatar.position
 		heading = offset.angle()
-		hit_enemy(target, profile.melee_damage() + int(inventory.item_for_slot("Offhand") == "crowbar"), offset.normalized())
+		var direction := offset.normalized() if not offset.is_zero_approx() else Vector2.from_angle(avatar.facing)
+		hit_enemy(target, profile.melee_damage() + int(item == "crowbar"), direction, true, item != "crowbar")
 		audio.play_cue("knife_swipe")
-	avatar.play_gesture(HERO_SWIPE, .42, heading)
+	if item == "stiletto":
+		var hold_pistol := has_firearm() and slot < 2
+		avatar.play_gesture(BOWIE_SWIPES[slot + 1 if hold_pistol else 0], .42, heading, hold_pistol)
+	else:
+		avatar.play_gesture(HERO_SWIPE, .42, heading)
 	cooldown = .55
 	return true
 
@@ -541,7 +560,7 @@ func confiscate_firearm() -> int:
 		return -1
 	missing_guns.append(slot)
 	holstered = true
-	reload_clock = 0.0
+	cancel_reload()
 	return slot
 
 func place_confiscated_gun(weapon: int, point: Vector2, floor_id: int) -> void:
@@ -559,6 +578,7 @@ func handle_mouse(button: int, aim: Vector2, room: Node2D = null) -> void:
 				offhand_drawn = not offhand_drawn
 				if offhand_drawn and slot == 2:
 					holstered = true
+					cancel_reload()
 				if not offhand_drawn:
 					torch_lit = false
 		MOUSE_BUTTON_RIGHT:
@@ -579,9 +599,15 @@ func toggle_holster() -> void:
 	if player_hp > 0 and not inventory_open() and slot not in missing_guns:
 		holstered = not holstered
 		if holstered:
-			reload_clock = 0.0
+			cancel_reload()
 		elif slot == 2:
 			offhand_drawn = false
+
+func cancel_reload() -> void:
+	if reload_clock > 0.0:
+		reload_clock = 0.0
+		held_visual.finish_service(rounds[slot])
+		update_hud()
 
 func show_cabin() -> void:
 	var entries: Array[Dictionary] = []
@@ -755,6 +781,9 @@ func take_loot(entry: Dictionary, pile: Dictionary) -> String:
 		_:
 			if not inventory.stow(entry.item):
 				return ""
+			var ammo_type := InventoryModel.MAGAZINES.find(entry.item)
+			if ammo_type >= 0:
+				inventory.loose_rounds[ammo_type] += int(entry.get("loose_rounds", 0))
 	items.remove_at(index)
 	if items.is_empty():
 		loot.erase(pile)
@@ -774,25 +803,39 @@ func show_car_boot() -> void:
 func inventory_open() -> bool:
 	return (is_instance_valid(inventory_ui) and inventory_ui.open) or (is_instance_valid(sheet) and sheet.open)
 
-func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZERO, player_credit: bool = true) -> void:
+func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZERO, player_credit: bool = true, blade: bool = false) -> void:
 	if bool(target["down"]):
 		return
 	if player_credit and target.get("street_police", false):
 		npc_provoked.emit(target)
 	target["hp"] = maxi(0,int(target["hp"])-amount)
 	var feedback = target["feedback"]
-	target["reaction"]=0.28
+	var body: Actor = target.body
+	var fatal := int(target.hp) <= 0
+	var decals: GroundDecals = target.get("decals", stage_decals)
+	target.reaction = BLADE_STAGGER if blade else .28
 	register_character_impact(feedback)
 	feedback.show_caption("Awu…")
-	var decals: GroundDecals = target.get("decals", stage_decals)
-	decals.impact(target["body"].global_position, direction, 1.14 if int(target["hp"]) <= 0 else 0.82)
-	if int(target["hp"]) <= 0:
+	decals.impact(body.global_position, direction, 1.48 if blade else (1.14 if fatal else .82))
+	if blade:
+		body.facing = (-direction).angle()
+		body.action_phase = -1.0
+		if fatal:
+			body.gait_moving = false
+			target.fall_variant = 1
+		else:
+			target.blade_stagger = BLADE_STAGGER
+			target.blade_direction = direction
+			target.windup = 0.0
+			target.attack = 0.0
+			target.volley = 0
+	if fatal:
 		target["down"]=true
 		var on_collapse: Callable = target.get("on_collapse", Callable())
 		if on_collapse.is_valid():
 			on_collapse.call(target, false)
 		target["attachment"].visible=false
-		begin_collapse(target, .46 if target.get("subdued", false) else 1.0)
+		begin_collapse(target, 1.18 if blade else (.46 if target.get("subdued", false) else 1.0))
 		defeated+=1
 		if player_credit:
 			profile.award(15)
@@ -804,9 +847,9 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 		if InventoryModel.ITEM_NAMES.has(item):
 			items.append({"item":item, "label":InventoryModel.ITEM_NAMES[item]})
 		if item == "pistol":
-			items.append({"item":"pistol_mag", "label":InventoryModel.ITEM_NAMES["pistol_mag"]})
+			items.append({"item":"pistol_mag", "label":InventoryModel.ITEM_NAMES["pistol_mag"], "loose_rounds":4})
 		elif kind == "rifle":
-			items.append({"item":"rifle_mag", "label":InventoryModel.ITEM_NAMES["rifle_mag"]})
+			items.append({"item":"rifle_mag", "label":InventoryModel.ITEM_NAMES["rifle_mag"], "loose_rounds":8})
 		var notes: int=int(target.get("cash_rand",0))
 		if notes > 0:
 			items.append({"item":"cash", "label":"Wallet · R%d" % notes, "amount":notes})
@@ -824,9 +867,30 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 		else:
 			audio.play_cue("down")
 	else:
-		target["body"].start_reaction(float(target["reaction"]))
+		body.start_reaction(float(target.reaction))
 		audio.play_cue("reaction")
 	update_hud()
+
+func step_blade_stagger(target: Dictionary, delta: float, solid: Callable) -> bool:
+	var previous := float(target.get("blade_stagger", 0.0))
+	if previous <= 0.0:
+		return false
+	var remaining := maxf(0.0, previous - delta)
+	target.blade_stagger = remaining
+	var direction: Vector2 = target.blade_direction
+	var body: Actor = target.body
+	var distance := BLADE_RECOIL * (pow(previous / BLADE_STAGGER, 2.0) - pow(remaining / BLADE_STAGGER, 2.0))
+	var destination := body.position + direction * distance
+	if not solid.call(destination, 7.0):
+		body.position = destination
+	# Preserve the backward-facing recoil pose while the body slides away.
+	body.animate(delta, Vector2.ZERO, (-direction).angle())
+	target.feedback.position = body.position
+	var bleed_at := BLADE_STAGGER * .32
+	if previous > bleed_at and remaining <= bleed_at:
+		var decals: GroundDecals = target.get("decals", stage_decals)
+		decals.pool(body.global_position, direction.angle(), .12, .58)
+	return true
 
 func knock_enemy_out(target: Dictionary) -> void:
 	if target.down:
@@ -857,6 +921,7 @@ func hurt_player(direction: Vector2 = Vector2.ZERO, damage: int = 1, nonlethal: 
 		avatar.modulate = Color.WHITE
 		held_visual.hide()
 		inventory_ui.close_inventory()
+		cancel_reload()
 		if not nonlethal:
 			decals.pool(avatar.global_position, float(avatar.facing), 0.18, 0.87)
 	update_hud()
@@ -878,6 +943,8 @@ func update_character(target: Dictionary, delta: float) -> void:
 	if bool(target["down"]):
 		advance_collapse(target,delta)
 		feedback.position=body.position
+		return
+	if step_blade_stagger(target, delta, street.blocked):
 		return
 	var custom: Callable = target.get("street_step", Callable())
 	if custom.is_valid():
@@ -1071,7 +1138,7 @@ func _physics_process(delta: float) -> void:
 			offhand_drawn = false
 		avatar.accessory = item if offhand_drawn else ""
 		avatar.accessory_main = not has_firearm()
-		avatar.accessory_lit = offhand_drawn and item == "torch" and torch_lit
+		avatar.accessory_lit = offhand_drawn and item == "torch" and torch_lit and reload_clock <= 0.0
 		held_visual.visible = has_firearm() and avatar.road_pose < 0.0
 	if not street_suspended:
 		for item in bystanders:
@@ -1102,8 +1169,11 @@ func _physics_process(delta: float) -> void:
 		return
 	if reload_clock>0:
 		reload_clock=maxf(0.0,reload_clock-delta)
-		if reload_clock <= 0 and inventory.use_magazine(slot):
-			rounds[slot]=int(KIT[slot]["size"])
+		if reload_clock <= 0.0:
+			var next := inventory.swap_magazine(slot, rounds[slot])
+			if next >= 0:
+				rounds[slot] = next
+			held_visual.finish_service(rounds[slot])
 			update_hud()
 	if not street_suspended and not finished:
 		for item in actors:

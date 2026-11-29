@@ -241,6 +241,11 @@ func paint_grid(canvas: Control, location: String, origin: Vector2, step: int) -
 		var picked: bool = dragging and grabbed.get("from") == location and grabbed.get("index") == i
 		box(canvas, area, area.has_point(pointer), true)
 		draw_icon(canvas, icons[items[i]], area.grow(-4), Color(1, 1, 1, .28 if picked else 1.0))
+		if items[i] in Model.MAGAZINES:
+			var rounds := model.magazine_rounds_at(location)[i]
+			var badge := Rect2(area.end - Vector2(20, 15), Vector2(18, 13))
+			canvas.draw_rect(badge, Color("#221c27"))
+			center_text(canvas, badge, str(rounds), 11, GOLD if rounds > 0 else MUTED)
 	if dragging:
 		var cell := grid_cell(pointer, location) - grab_offset
 		if cell.x < 0 or cell.y < 0 or not Rect2i(Vector2i.ZERO, dimensions).has_point(cell):
@@ -262,7 +267,10 @@ func paint_loot(canvas: Control) -> void:
 			draw_icon(canvas, icons[entry.item], Rect2(bounds.position + Vector2(8, 8), Vector2(42, 41)))
 		else:
 			center_text(canvas, Rect2(bounds.position + Vector2(7, 8), Vector2(43, 40)), "R" if entry.item == "cash" else "▥", 19, GOLD)
-		text_at(canvas, bounds.position + Vector2(58, 32), entry.label, TEXT, 13)
+		var loose := int(entry.get("loose_rounds", 0))
+		text_at(canvas, bounds.position + Vector2(58, 25 if loose > 0 else 32), entry.label, TEXT, 13)
+		if loose > 0:
+			text_at(canvas, bounds.position + Vector2(58, 42), "+ %d loose rounds" % loose, MUTED, 11)
 
 func paint_inspection(canvas: Control) -> void:
 	var inspected := item_at(pointer)
@@ -275,6 +283,12 @@ func paint_inspection(canvas: Control) -> void:
 	draw_icon(canvas, icons[item], display.grow(-21))
 	text_at(canvas, Vector2(878, 329), Model.ITEM_NAMES[item], TEXT, 21)
 	text_at(canvas, Vector2(878, 354), "%d × %d cells" % [size.x, size.y], MUTED, 13)
+	if item in Model.MAGAZINES and inspected.get("from", "") in ["bag", "boot"]:
+		var weapon := Model.MAGAZINES.find(item)
+		text_at(canvas, Vector2(878, 379), "%d / %d packed   ·   %d loose" % [
+			model.magazine_rounds_at(inspected.from)[inspected.index],
+			Model.MAG_CAPACITY[weapon], model.loose_rounds[weapon]], MUTED, 12)
+		text_at(canvas, Vector2(878, 400), "Right-click to pack magazine", GOLD, 12)
 	if item == "stiletto":
 		text_at(canvas, Vector2(878, 379), "Laminate handle  ·  Good condition", MUTED, 12)
 	if item == "grinder" or item == "tool_battery":
@@ -345,6 +359,10 @@ func item_tooltip(at: Vector2) -> String:
 	if entry.is_empty():
 		return ""
 	var item: String = entry.item
+	if item in Model.MAGAZINES and entry.get("from", "") in ["bag", "boot"]:
+		var weapon := Model.MAGAZINES.find(item)
+		return "%s  ·  %d/%d  ·  Right-click to pack" % [
+			Model.ITEM_NAMES[item], model.magazine_rounds_at(entry.from)[entry.index], Model.MAG_CAPACITY[weapon]]
 	var dimensions := Model.footprint(item)
 	return "%s  ·  %d×%d" % [Model.ITEM_NAMES[item], dimensions.x, dimensions.y]
 
@@ -357,7 +375,24 @@ func point_input(event: InputEvent) -> bool:
 			dragging = true
 		board.queue_redraw()
 		return true
-	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+	if not event is InputEventMouseButton:
+		return false
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed and not dragging and grabbed.is_empty():
+			pointer = event.position
+			var entry := item_at(pointer)
+			if entry.get("from", "") in ["bag", "boot"] and entry.item in Model.MAGAZINES:
+				var weapon := Model.MAGAZINES.find(entry.item)
+				var added := model.pack_magazine(entry.from, entry.index)
+				if added > 0:
+					feedback = "Packed %d rounds." % added
+				elif model.magazine_rounds_at(entry.from)[entry.index] == Model.MAG_CAPACITY[weapon]:
+					feedback = "Magazine is full."
+				else:
+					feedback = "No matching loose rounds."
+				board.queue_redraw()
+		return true
+	if event.button_index != MOUSE_BUTTON_LEFT:
 		return false
 	pointer = event.position
 	feedback = ""
