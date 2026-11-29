@@ -12,6 +12,7 @@ const BARK_RECORDINGS := {
 }
 var breed := 0
 var working := false
+var deceased := false
 var enclosure := Rect2()
 var fence_y := 0.0
 var home := Vector2.ZERO
@@ -39,9 +40,12 @@ func _ready() -> void:
 	z_index = 2
 
 func alert() -> void:
-	noise = 2.4
+	if not deceased:
+		noise = 2.4
 
 func advance(delta: float) -> void:
+	if deceased:
+		return
 	noise = maxf(0.0, noise - delta)
 	bite = maxf(0.0, bite - delta)
 	caption = maxf(0.0, caption - delta)
@@ -78,6 +82,12 @@ func _draw() -> void:
 	if frames.is_empty():
 		return
 	var w := 27.0 if breed >= 5 else 39.0
+	if deceased:
+		draw_circle(Vector2(2, 4), w * .29, Color("#54282c"))
+		draw_set_transform(Vector2.ZERO, .95)
+		draw_texture_rect(frames[0], Rect2(-Vector2.ONE * w * .5, Vector2.ONE * w), false, Color(.64, .61, .61))
+		draw_set_transform(Vector2.ZERO)
+		return
 	var image := frames[1 + int(clock) % 2] if pace > .01 else frames[0]
 	draw_circle(Vector2(1,3),5.0,Color(.08,.08,.1,.3),true,-1,true)
 	draw_set_transform(Vector2.ZERO,facing + PI * .5)
