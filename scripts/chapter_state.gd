@@ -6,6 +6,7 @@ const DECAL_KEY := "pineridge_chapter_decals"
 static func store(tree: SceneTree, battle: Node) -> void:
 	tree.root.set_meta(SAVE_KEY,{
 		"hp":int(battle.player_hp),
+		"exertion":float(battle.exertion),
 		"profile":battle.profile.snapshot(),
 		"rounds":battle.rounds.duplicate(),
 		"spares":battle.spares.duplicate(),
@@ -22,6 +23,7 @@ static func restore(tree: SceneTree, battle: Node) -> void:
 	var saved: Dictionary=tree.root.get_meta(SAVE_KEY)
 	battle.profile.restore(saved.get("profile", {}))
 	battle.player_hp=clampi(int(saved.get("hp",3)),0,3)
+	battle.exertion = clampf(float(saved.get("exertion", 0.0)), 0.0, 1.0)
 	battle.looter_takedowns = maxi(0, int(saved.get("looter_takedowns", 0)))
 	var ammo: Array=saved.get("rounds",[])
 	var unlocked: Array=saved.get("unlocked",[])

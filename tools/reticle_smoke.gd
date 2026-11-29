@@ -51,6 +51,15 @@ func run() -> void:
 	var angle: float = battle.player_spread()
 	battle.aim_fatigue = 0.0
 	assert(battle.player_spread() < angle)
+	var healthy: float = battle.player_spread()
+	battle.player_hp = 2
+	assert(battle.player_spread() > healthy)
+	battle.player_hp = 3
+	battle.exertion = .5
+	assert(battle.player_spread() > healthy)
+	battle.exertion = 0.0
+	battle.profile.allocate(battle.RPG.MARKSMANSHIP)
+	assert(battle.player_spread() < healthy)
 	scene.player.position = scene.jacobs.OWNER_AT
 	var interact := InputEventKey.new()
 	interact.keycode = KEY_E

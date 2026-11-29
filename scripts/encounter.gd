@@ -49,8 +49,9 @@ var held_visual: WeaponVisual
 var accuracy := WeaponAccuracy.new()
 var reticle: WeaponReticle
 var cursor_menu_open: Callable
-# Extension point for a future stamina system. No fatigue is applied by default.
+# External status contribution and persistent arcade exertion are distinct.
 var aim_fatigue := 0.0
+var exertion := 0.0
 var stage_decals: GroundDecals
 var shout_cooldown := 0.0
 var gunfire_events := 0
@@ -558,7 +559,8 @@ func swipe(room: Node2D = null, subdued: Dictionary = {}) -> bool:
 
 func player_spread() -> float:
 	var status_penalty := offhand_spread() + .23 * clampf(pepper_time / 2.4, 0.0, 1.0)
-	return accuracy.spread(KIT[slot].id, profile.attributes[1], avatar.crouched, aim_fatigue, status_penalty)
+	var condition := clampf(aim_fatigue + exertion + (1.0 - clampf(float(player_hp) / 3.0, 0.0, 1.0)) * .30 + inventory.carried_burden() * .20, 0.0, 1.0)
+	return accuracy.spread(KIT[slot].id, 3, avatar.crouched, condition, status_penalty, profile.arcade_precision_scale())
 
 func reticle_family() -> String:
 	return WeaponAccuracy.WEAPONS[KIT[slot].id].family
@@ -1193,6 +1195,11 @@ func _physics_process(delta: float) -> void:
 		return
 	elapsed+=delta
 	accuracy.advance(delta, (2.0 if avatar.gait_running else 1.0) if avatar.gait_moving else 0.0)
+	if player_hp > 0 and not inventory_open() and not sheet.open:
+		var stamina_factor := .7 + float(profile.stats[RPG.ENDURANCE]) / 100.0
+		var active := avatar.gait_moving and avatar.gait_running
+		var change := delta * (.045 * (1.0 + inventory.carried_burden()) / stamina_factor if active else -.08 * stamina_factor)
+		exertion = clampf(exertion + change, 0.0, 1.0)
 	cooldown=maxf(0.0,cooldown-delta)
 	player_invincible=maxf(0.0,player_invincible-delta)
 	shout_cooldown=maxf(0.0,shout_cooldown-delta)
