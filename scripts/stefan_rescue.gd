@@ -21,6 +21,7 @@ var bones := "unresolved"
 var ivan_trust := 0
 var cpf_morale := 0
 var rewarded := false
+var meal_minutes := 0
 var completed := false
 
 func configure(owner_node: Node2D, player_node: Node2D, encounter_node: Node2D) -> void:
@@ -154,20 +155,31 @@ func finish() -> void:
 	var everyone_safe := frida == "safe" and brother == "safe" and stefan == "safe"
 	cpf_morale = 2 if everyone_safe else -1
 	ivan_trust += 2 if everyone_safe else -1
-	if everyone_safe and not rewarded:
-		rewarded = true
-		battle.player_hp = 3
-		battle.exertion = 0.0
-		battle.profile.award(20)
-		battle.update_hud()
 	record_outcome()
-	var message := "Please stay for lunch. After today, we could all use a moment in the sun." if everyone_safe else "Thank you for coming. We still have a long road ahead."
-	page("Stefan", message, [reply("Continue", district.dialogue.close)])
+	if everyone_safe:
+		page("Stefan", "Please stay for lunch. After today, we could all use a moment in the sun.", [
+			reply("Share a meal and rest", accept_meal),
+			reply("Thank you, but I must go", district.dialogue.close)])
+	else:
+		page("Stefan", "Thank you for coming. We still have a long road ahead.", [reply("Continue", district.dialogue.close)])
+
+func accept_meal() -> void:
+	if not completed or rewarded or frida != "safe" or brother != "safe" or stefan != "safe":
+		return
+	rewarded = true
+	meal_minutes = 30
+	battle.player_hp = 3
+	battle.exertion = 0.0
+	battle.profile.award(20)
+	battle.update_hud()
+	record_outcome()
+	page("Stefan", "A Moment in the Sun — a meal, a rest, and a family reunited.", [
+		reply("Continue", district.dialogue.close)])
 
 func record_outcome() -> void:
 	var records: Dictionary = get_tree().root.get_meta("pineridge_optional_outcomes", {})
 	records[KEY] = {"stage": stage, "frida": frida, "brother": brother, "stefan": stefan,
-		"bones": bones, "ivan_trust": ivan_trust, "cpf_morale": cpf_morale, "rewarded": rewarded}
+		"bones": bones, "ivan_trust": ivan_trust, "cpf_morale": cpf_morale, "rewarded": rewarded, "meal_minutes": meal_minutes}
 	get_tree().root.set_meta("pineridge_optional_outcomes", records)
 
 func abandon_on_exit() -> void:
