@@ -133,6 +133,7 @@ func advance_stage() -> void:
 	if not can_advance() or finished:
 		return
 	finished = true
+	district.rescue.abandon_on_exit()
 	ChapterState.store(get_tree(),encounter)
 	get_tree().change_scene_to_file(NEXT_SCENE)
 
@@ -152,7 +153,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if district.dialogue.open:
-		if event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4]:
+		if event.keycode == KEY_E:
+			district.dialogue.advance()
+		elif event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4]:
 			district.dialogue.choose_reply(event.keycode - KEY_1)
 		elif event.keycode == KEY_Q:
 			district.dialogue.close()
@@ -204,6 +207,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if not action_held:
+		if event is InputEventKey and event.keycode == KEY_SPACE and event.pressed and not event.echo \
+				and is_instance_valid(district) and not jacobs.indoors() and not district.dialogue.open \
+				and encounter.world_interaction_allowed() and district.rescue.nearby_rear() and district.rescue.interact():
+			get_viewport().set_input_as_handled()
+			return
 		if event is InputEventKey and event.keycode == KEY_SPACE and event.pressed and not event.echo \
 				and is_instance_valid(jacobs) and encounter.world_interaction_allowed() and jacobs.open_actions():
 			action_held = true
