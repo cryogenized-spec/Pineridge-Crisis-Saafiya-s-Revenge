@@ -102,7 +102,8 @@ Segment 2 includes eight neutral roaming characters, six abstract arcade NPCs ne
 
 - Press **I** to open Saafiya’s equipment and 6×4 carried grid. Drag items to rearrange them, swap compatible outfit pieces, or assign a weapon to one of four clockwise shortcuts. **1** is up, **2** right, **3** down, and **4** left. **Q** still toggles running.
 - Press **E** near a downed opponent to open loot. Click to take one item, press **E** again to take what fits and close, or press **Q** to close immediately. Spend one carried magazine per reload. Each spare takes one grid square, and magazines stored in the Mustang don’t count toward carried reserves.
-- In Upper Pineridge, follow the lawn around the last house before the junction and look for Mr. Jacobs by the tree. His key opens the ground floor, patio and upstairs hallway. Press **E** to advance the conversations and interact with doors and stairs. Both floors and the second chapter's front room use orthographic renders of 3D interiors.
+- In Upper Pineridge, follow the lawn around the last house before the junction and look for Mr. Jacobs by the tree. Press **E** to talk and **1–3** to choose a reply, or click a reply. His key opens the front door. Unbolt the back door from inside.
+- When the blue **Action** prompt appears inside, hold **Space** and point in a direction. **Up** intimidates, **right** orders a cooperative looter out, **down** talks them down, and **left** bluffs. Click to choose or release **Space** to cancel. Checks show the available score and the looter’s resolve. Secure both floors and check the barricaded room upstairs to confirm the family is safe.
 - If a car is held up, its driver honks, then steps out to gesture after six more seconds. Cars speed away from nearby gunfire. Body hits leave puncture decals, three windscreen hits swap in shattered glass artwork, and stalled traffic emits gray vapor from the hood.
 
 ## Campaign animation and taxi arrival

@@ -91,6 +91,7 @@ var phase := 0
 var elapsed := 0.0
 var finished := false
 var street_suspended := false
+var active_house_floor := 0
 var smoke_test := false
 var level_id := "feeder"
 var ornate_hud
@@ -426,7 +427,7 @@ func restart_stage() -> void:
 	ChapterState.clear_stage_decals(get_tree(), level_id)
 	get_tree().reload_current_scene()
 
-func fire_player() -> void:
+func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> void:
 	if finished or player_hp <= 0 or cooldown > 0.0 or reload_clock > 0.0 or inventory_open() or avatar.gesture_time > 0.0:
 		return
 	if rounds[slot] <= 0:
@@ -435,14 +436,20 @@ func fire_player() -> void:
 	rounds[slot] -= 1
 	cooldown = float(KIT[slot]["interval"])
 	shots_fired += 1
-	var aim := get_global_mouse_position()
+	var aim := get_global_mouse_position() if aim_override == Vector2.INF else aim_override
 	var heading := (aim - avatar.position).normalized()
 	if heading.length_squared() < 0.01:
 		heading=Vector2.RIGHT
-	resolve_player_action(avatar.position, heading, aim)
-	stage_decals.eject(held_visual.burst(heading))
+	var decals := stage_decals
+	if room == null:
+		resolve_player_action(avatar.position, heading, aim)
+	else:
+		room.resolve_shot(avatar.position, heading)
+		decals = room.floor_decals[active_house_floor]
+	decals.eject(held_visual.burst(heading))
 	audio.play_cue("beretta_84fs_shot" if slot == 0 else ("cz75_shot" if slot == 1 else "akm_shot"))
-	on_gunfire(avatar.position)
+	if room == null:
+		on_gunfire(avatar.position)
 	update_hud()
 
 func swipe() -> bool:
@@ -534,7 +541,8 @@ func begin_collapse(target: Dictionary) -> void:
 	var lean := Vector2.from_angle(body.collapse_facing)
 	var rest_offset: Vector2 = [lean * 3.0, -lean * 3.0, lean.orthogonal() * 3.0,
 		-lean.orthogonal() * 3.0, lean * 2.0, -lean * 2.0][style]
-	stage_decals.pool(body.global_position + rest_offset, body.collapse_facing, float(target["fall_duration"]) * 0.55)
+	var decals: GroundDecals = target.get("decals", stage_decals)
+	decals.pool(body.global_position + rest_offset, body.collapse_facing, float(target["fall_duration"]) * 0.55)
 
 func advance_collapse(target: Dictionary, delta: float) -> void:
 	var body: Actor = target["body"]
@@ -564,6 +572,8 @@ func nearby_loot() -> Dictionary:
 	var nearest: Dictionary = {}
 	var reach := LOOT_REACH
 	for pile in loot:
+		if int(pile.get("house_floor", 0)) != active_house_floor:
+			continue
 		var distance := avatar.position.distance_to(pile.point)
 		if distance < reach and not pile.items.is_empty():
 			nearest = pile
@@ -631,7 +641,8 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 	target["reaction"]=0.28
 	register_character_impact(feedback)
 	feedback.show_caption("Awu…")
-	stage_decals.impact(target["body"].global_position, direction, 1.14 if int(target["hp"]) <= 0 else 0.82)
+	var decals: GroundDecals = target.get("decals", stage_decals)
+	decals.impact(target["body"].global_position, direction, 1.14 if int(target["hp"]) <= 0 else 0.82)
 	if int(target["hp"]) <= 0:
 		target["down"]=true
 		target["attachment"].visible=false
@@ -641,7 +652,9 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 		if player_credit and kind not in ["rifle", "machete"]:
 			looter_takedowns += 1
 		var item := "knife" if kind == "machete" else kind
-		var items: Array[Dictionary] = [{"item":item, "label":InventoryModel.ITEM_NAMES[item]}]
+		var items: Array[Dictionary] = []
+		if InventoryModel.ITEM_NAMES.has(item):
+			items.append({"item":item, "label":InventoryModel.ITEM_NAMES[item]})
 		if kind == "pistol":
 			items.append({"item":"pistol_mag", "label":InventoryModel.ITEM_NAMES["pistol_mag"]})
 		elif kind == "rifle":
@@ -649,7 +662,8 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 		var notes: int=int(target.get("cash_rand",0))
 		if notes > 0:
 			items.append({"item":"cash", "label":"Wallet · R%d" % notes, "amount":notes})
-		loot.append({"point":target["body"].position, "items":items})
+		if not items.is_empty():
+			loot.append({"point":target["body"].position, "items":items, "house_floor":target.get("house_floor", 0)})
 		if bool(target.get("male_voice",false)):
 			var id := "male_looter_death_1" if male_death_take%2==0 else "male_looter_death_2"
 			male_death_take+=1
@@ -661,21 +675,23 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 		audio.play_cue("reaction")
 	update_hud()
 
-func hurt_player(direction: Vector2 = Vector2.ZERO) -> void:
+func hurt_player(direction: Vector2 = Vector2.ZERO, damage: int = 1, nonlethal: bool = false) -> bool:
 	if player_invincible > 0.0 or player_hp <= 0:
-		return
-	player_hp = maxi(0,player_hp-1)
+		return false
+	player_hp = maxi(0, player_hp - damage)
 	player_invincible = 0.82
-	stage_decals.impact(avatar.global_position, direction, 0.78)
+	if not nonlethal:
+		stage_decals.impact(avatar.global_position, direction, 0.78)
 	audio.play_cue("reaction")
 	if player_hp <= 0:
 		avatar.start_defeat()
 		avatar.modulate = Color.WHITE
 		held_visual.hide()
 		inventory_ui.close_inventory()
-		stage_decals.pool(avatar.global_position, float(avatar.facing), 0.18, 0.87)
-		audio.play_cue("saafiya_death")
+		if not nonlethal:
+			stage_decals.pool(avatar.global_position, float(avatar.facing), 0.18, 0.87)
 	update_hud()
+	return true
 
 func update_character(target: Dictionary, delta: float) -> void:
 	var body: Actor = target["body"]
