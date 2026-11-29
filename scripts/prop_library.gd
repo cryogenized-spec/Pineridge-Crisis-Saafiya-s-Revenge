@@ -1,7 +1,9 @@
 extends RefCounted
 ## Props used by campaign scenery and character animations.
 const ITEMS := {
-	"brick":preload("res://assets/props/rendered/brick.png"),
+	"brick":preload("res://assets/ui/inventory/half_brick.png"),
+	"crowbar":preload("res://assets/ui/inventory/crowbar.png"),
+	"grinder":preload("res://assets/ui/inventory/grinder.png"),
 	"rubble":preload("res://assets/props/rendered/rubble.png"),
 	"tyre":preload("res://assets/props/rendered/tyre.png"),
 	"bottle":preload("res://assets/props/rendered/bottle.png"),

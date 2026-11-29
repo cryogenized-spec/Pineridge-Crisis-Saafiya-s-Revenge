@@ -1,6 +1,8 @@
 extends RefCounted
 ## World-space artwork. The caller's ground and obstacle rectangles stay authoritative.
 const VEHICLES := {
+	"police_bakkie": [preload("res://assets/environment/vehicles/police_bakkie_east.png"), preload("res://assets/environment/vehicles/police_bakkie_west.png")],
+	"police_k9": [preload("res://assets/environment/vehicles/police_k9_east.png"), preload("res://assets/environment/vehicles/police_k9_west.png")],
 	"taxi": [preload("res://assets/environment/vehicles/taxi_east.png"), preload("res://assets/environment/vehicles/taxi_west.png")],
 	"sedan_silver": [preload("res://assets/environment/vehicles/sedan_silver_east.png"), preload("res://assets/environment/vehicles/sedan_silver_west.png")],
 	"sedan_ochre": [preload("res://assets/environment/vehicles/sedan_ochre_east.png"), preload("res://assets/environment/vehicles/sedan_ochre_west.png")],

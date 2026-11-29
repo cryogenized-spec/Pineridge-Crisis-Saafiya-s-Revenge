@@ -2,9 +2,13 @@ extends Node2D
 # Arcade-style fictional action gameplay. All health, cooldown and movement
 # values are game abstractions rather than real-world weapon performance.
 signal gunfire(at: Vector2)
+signal npc_provoked(target: Dictionary)
 
+const RPG := preload("res://scripts/rpg_profile.gd")
+const CharacterSheet := preload("res://scripts/rpg_panel.gd")
 const Actor = preload("res://scripts/actor.gd")
 const Feedback = preload("res://scripts/character_feedback.gd")
+const CZ_DROP_ART := preload("res://assets/props/rendered/CZ_75+P07.jpeg")
 const Props = preload("res://scripts/prop_library.gd")
 const GroundDecals = preload("res://scripts/ground_decals.gd")
 const ChapterState = preload("res://scripts/chapter_state.gd")
@@ -23,6 +27,9 @@ const KIT := [
 ]
 const ROLES := {
 	"knife":{"life":2,"speed":132.0,"reach":23.0,"prop":"blade_icon"},
+	"crowbar":{"life":3,"speed":108.0,"reach":28.0,"prop":"crowbar"},
+	"grinder":{"life":3,"speed":100.0,"reach":25.0,"prop":"grinder"},
+	"sprayer":{"life":2,"speed":47.0,"reach":48.0,"prop":"bottle"},
 	"cudgel":{"life":3,"speed":112.0,"reach":26.0,"prop":"club_icon"},
 	"brick":{"life":2,"speed":66.0,"reach":156.0,"prop":"brick"},
 	"slingshot":{"life":2,"speed":68.0,"reach":185.0,"prop":"slingshot_icon"},
@@ -31,6 +38,8 @@ const ROLES := {
 	"machete":{"life":3,"speed":119.0,"reach":26.0,"prop":"blade_icon"},
 	"runner":{"life":2,"speed":112.0,"reach":20.0,"prop":"bottle"}
 }
+var profile := RPG.new()
+var sheet: CharacterSheet
 var avatar: Node2D
 var street: Node2D
 var audio: Node
@@ -97,6 +106,7 @@ var active_house_floor := 0
 var offhand_drawn := false
 var torch_lit := false
 var holstered := false
+var pepper_time := 0.0
 var missing_guns: Array[int] = []
 enum PlayerCondition { ACTIVE, UNCONSCIOUS, DEAD }
 var player_condition := PlayerCondition.ACTIVE
@@ -124,6 +134,7 @@ func register_bystanders(characters: Array[Actor]) -> void:
 
 
 func _ready() -> void:
+	material = preload("res://assets/ui/inventory/green_screen.tres")
 	rng.seed = 4872011
 	audio = Audio.new()
 	add_child(audio)
@@ -141,6 +152,9 @@ func _ready() -> void:
 	inventory_ui=InventoryPanel.new()
 	inventory_ui.configure(inventory, func() -> int: return slot)
 	add_child(inventory_ui)
+	sheet = CharacterSheet.new()
+	sheet.profile = profile
+	add_child(sheet)
 	smoke_test = "--encounter-smoke" in OS.get_cmdline_user_args()
 	if smoke_test:
 		call_deferred("run_test")
@@ -212,7 +226,7 @@ func spawn_character(at: Vector2, kind: String, look: int, male_voice: bool = fa
 	var character := Actor.new()
 	character.position = at
 	character.wardrobe_index = look
-	if kind in ["knife", "cudgel", "machete"]:
+	if kind in ["knife", "cudgel", "machete", "crowbar", "grinder"]:
 		character.action_atlas = MELEE_SWINGS.get(look)
 	elif kind == "slingshot":
 		character.action_atlas = SLING_POSES.get(look)
@@ -266,7 +280,7 @@ func on_gunfire(at: Vector2) -> void:
 			start_bystander_escape(person, at)
 			alarms += 1
 	for enemy in actors:
-		if bool(enemy["down"]) or bool(enemy["escaped"]):
+		if bool(enemy["down"]) or bool(enemy["escaped"]) or enemy.get("street_police",false):
 			continue
 		var body: Actor = enemy["body"]
 		if body.position.distance_to(at) > HEARING_RADIUS:
@@ -414,6 +428,15 @@ func update_reserves() -> void:
 	update_hud()
 
 func handle_inventory_shortcut(key: int) -> bool:
+	if key == KEY_TAB and player_hp > 0 and (sheet.open or not inventory_ui.open):
+		sheet.toggle()
+		get_viewport().set_input_as_handled()
+		return true
+	if sheet.open:
+		if key in [KEY_ESCAPE, KEY_Q]:
+			sheet.toggle()
+		get_viewport().set_input_as_handled()
+		return true
 	if not inventory_open() or (key != KEY_E and key != KEY_Q):
 		return false
 	if key == KEY_Q:
@@ -442,7 +465,7 @@ func restart_stage() -> void:
 	get_tree().reload_current_scene()
 
 func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> void:
-	if not has_firearm() or finished or player_hp <= 0 or cooldown > 0.0 or reload_clock > 0.0 or inventory_open() or avatar.gesture_time > 0.0:
+	if avatar.road_pose >= 0.0 or not has_firearm() or finished or player_hp <= 0 or cooldown > 0.0 or reload_clock > 0.0 or inventory_open() or avatar.gesture_time > 0.0:
 		return
 	if rounds[slot] <= 0:
 		audio.play_cue("reset")
@@ -454,7 +477,7 @@ func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> vo
 	var heading := (aim - avatar.position).normalized()
 	if heading.length_squared() < 0.01:
 		heading=Vector2.RIGHT
-	var spread := offhand_spread()
+	var spread := offhand_spread() + .23 * clampf(pepper_time / 2.4,0.0,1.0)
 	if spread > 0.0:
 		heading = heading.rotated(rng.randf_range(-spread, spread))
 		aim = avatar.position + heading * avatar.position.distance_to(aim)
@@ -473,7 +496,7 @@ func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> vo
 func swipe(room: Node2D = null, subdued: Dictionary = {}) -> bool:
 	if (street_suspended and room == null) or finished or player_hp <= 0 or cooldown > 0.0 or reload_clock > 0.0 or inventory_open():
 		return false
-	if not inventory.item_for_slot("Offhand") in ["knife", "stiletto"] or avatar.gesture_time > 0.0:
+	if not inventory.item_for_slot("Offhand") in ["knife", "stiletto", "crowbar"] or avatar.gesture_time > 0.0:
 		return false
 	var target: Dictionary = {}
 	var reach := KNIFE_RADIUS
@@ -496,7 +519,7 @@ func swipe(room: Node2D = null, subdued: Dictionary = {}) -> bool:
 	if not target.is_empty():
 		var offset: Vector2 = target.body.position - avatar.position
 		heading = offset.angle()
-		hit_enemy(target, 2, offset.normalized())
+		hit_enemy(target, profile.melee_damage() + int(inventory.item_for_slot("Offhand") == "crowbar"), offset.normalized())
 		audio.play_cue("knife_swipe")
 	avatar.play_gesture(HERO_SWIPE, .42, heading)
 	cooldown = .55
@@ -527,7 +550,7 @@ func place_confiscated_gun(weapon: int, point: Vector2, floor_id: int) -> void:
 	loot.append({"point":point, "items":entries, "house_floor":floor_id})
 
 func handle_mouse(button: int, aim: Vector2, room: Node2D = null) -> void:
-	if player_hp <= 0 or inventory_open():
+	if player_hp <= 0 or inventory_open() or avatar.road_pose >= 0.0:
 		return
 	var accessory_item := inventory.item_for_slot("Offhand")
 	match button:
@@ -634,6 +657,8 @@ func begin_collapse(target: Dictionary, pool_strength: float = 1.0) -> void:
 	var style := posmod(int(target.get("fall_variant", 0)), Actor.COLLAPSE_NAMES.size())
 	target["fall_clock"] = 0.0
 	target["fall_duration"] = Actor.COLLAPSE_TIMES[style] * (0.94 + 0.025 * posmod(body.wardrobe_index, 6))
+	body.z_index = 0
+	target.feedback.z_index = 0
 	body.start_collapse(style)
 	var lean := Vector2.from_angle(body.collapse_facing)
 	var rest_offset: Vector2 = [lean * 3.0, -lean * 3.0, lean.orthogonal() * 3.0,
@@ -666,6 +691,18 @@ func add_shot(start: Vector2, direction: Vector2, friendly: bool, kind: String, 
 	"friendly":friendly,"kind":kind,"life":0.32 if friendly else 1.05,"rotation":rng.randf_range(0,TAU),"source":source})
 	if shots.size()>90:
 		shots.pop_front()
+
+func throw_brick() -> void:
+	var index := inventory.bag.find("brick")
+	if index < 0 or inventory_open() or player_hp <= 0 or cooldown > 0.0 or street_suspended:
+		return
+	var direction := avatar.position.direction_to(get_global_mouse_position())
+	if direction.is_zero_approx():
+		return
+	inventory.remove("bag", index)
+	var spread := profile.throw_spread()
+	add_shot(avatar.position + direction * 12.0, direction.rotated(rng.randf_range(-spread, spread)), true, "brick", 530.0)
+	cooldown = .55
 
 func nearby_loot() -> Dictionary:
 	var nearest: Dictionary = {}
@@ -735,11 +772,13 @@ func show_car_boot() -> void:
 		inventory_ui.show_inventory(true)
 
 func inventory_open() -> bool:
-	return is_instance_valid(inventory_ui) and inventory_ui.open
+	return (is_instance_valid(inventory_ui) and inventory_ui.open) or (is_instance_valid(sheet) and sheet.open)
 
 func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZERO, player_credit: bool = true) -> void:
 	if bool(target["down"]):
 		return
+	if player_credit and target.get("street_police", false):
+		npc_provoked.emit(target)
 	target["hp"] = maxi(0,int(target["hp"])-amount)
 	var feedback = target["feedback"]
 	target["reaction"]=0.28
@@ -755,14 +794,16 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 		target["attachment"].visible=false
 		begin_collapse(target, .46 if target.get("subdued", false) else 1.0)
 		defeated+=1
+		if player_credit:
+			profile.award(15)
 		var kind: String = target.kind
 		if player_credit and not target.get("subdued", false) and kind not in ["rifle", "machete"]:
 			looter_takedowns += 1
-		var item := "knife" if kind == "machete" else kind
+		var item: String = target.get("loot_item", "knife" if kind == "machete" else kind)
 		var items: Array[Dictionary] = []
 		if InventoryModel.ITEM_NAMES.has(item):
 			items.append({"item":item, "label":InventoryModel.ITEM_NAMES[item]})
-		if kind == "pistol":
+		if item == "pistol":
 			items.append({"item":"pistol_mag", "label":InventoryModel.ITEM_NAMES["pistol_mag"]})
 		elif kind == "rifle":
 			items.append({"item":"rifle_mag", "label":InventoryModel.ITEM_NAMES["rifle_mag"]})
@@ -821,6 +862,10 @@ func hurt_player(direction: Vector2 = Vector2.ZERO, damage: int = 1, nonlethal: 
 	update_hud()
 	return true
 
+func vehicle_clip(body: Actor, direction: Vector2) -> void:
+	if body == avatar:
+		hurt_player(direction, 1, true)
+
 func update_character(target: Dictionary, delta: float) -> void:
 	var body: Actor = target["body"]
 	var accessory: Node2D = target["attachment"]
@@ -828,11 +873,18 @@ func update_character(target: Dictionary, delta: float) -> void:
 	target["reaction"]=maxf(0.0,float(target["reaction"])-delta)
 	feedback.advance(delta)
 	feedback.position=body.position
-	if bool(target["escaped"]):
+	if bool(target["escaped"]) or body.road_pose >= 0.0:
 		return
 	if bool(target["down"]):
 		advance_collapse(target,delta)
 		feedback.position=body.position
+		return
+	var custom: Callable = target.get("street_step", Callable())
+	if custom.is_valid():
+		custom.call(target, delta)
+		return
+	if target.get("stood_down", false):
+		body.animate(delta, Vector2.ZERO, body.position.angle_to_point(avatar.position))
 		return
 	target["cooldown"]=maxf(0.0,float(target["cooldown"])-delta)
 	target["attack"]=maxf(0.0,float(target["attack"])-delta)
@@ -849,7 +901,7 @@ func update_character(target: Dictionary, delta: float) -> void:
 	var to_avatar := avatar.position-body.position
 	var distance := to_avatar.length()
 	var kind: String = target.kind
-	var melee := kind in ["knife", "cudgel", "machete"]
+	var melee := kind in ["knife", "cudgel", "machete", "crowbar", "grinder"]
 	var ranged := kind in ["pistol", "rifle"]
 	var clear_lane := distance <= 475.0 and stage_trace(body.position, avatar.position) == avatar.position
 	var motion := Vector2.ZERO
@@ -945,7 +997,7 @@ func attack_character(target: Dictionary, to_avatar: Vector2) -> void:
 	var kind: String = target["kind"]
 	target["cooldown"] = 1.75
 	target["attack"] = 0.38
-	var direction := Vector2.from_angle(to_avatar.angle() + rng.randf_range(-0.32, 0.32))
+	var direction := Vector2.from_angle(to_avatar.angle() + rng.randf_range(-0.24, 0.24))
 	add_shot(target["body"].position + direction * 10.0, direction, false, kind, 510.0 if kind == "slingshot" else 230.0)
 
 func fire_volley(target: Dictionary) -> void:
@@ -1012,6 +1064,7 @@ func step_shots(delta: float) -> void:
 		if float(motes[i]["life"])<=0:
 			motes.remove_at(i)
 func _physics_process(delta: float) -> void:
+	pepper_time = maxf(0.0, pepper_time - delta)
 	if player_hp > 0:
 		var item := inventory.item_for_slot("Offhand")
 		if item.is_empty():
@@ -1019,7 +1072,7 @@ func _physics_process(delta: float) -> void:
 		avatar.accessory = item if offhand_drawn else ""
 		avatar.accessory_main = not has_firearm()
 		avatar.accessory_lit = offhand_drawn and item == "torch" and torch_lit
-		held_visual.visible = has_firearm()
+		held_visual.visible = has_firearm() and avatar.road_pose < 0.0
 	if not street_suspended:
 		for item in bystanders:
 			if bool(item["escaped"]):
@@ -1030,7 +1083,7 @@ func _physics_process(delta: float) -> void:
 			if bool(item["down"]):
 				advance_collapse(item,delta)
 				feedback.position=item["body"].position
-			elif bool(item["panicked"]):
+			elif bool(item["panicked"]) and item.body.road_pose < 0.0:
 				advance_escape(item,delta)
 	if avatar != null and player_hp > 0:
 		avatar.modulate = Color(1.0,0.55,0.55) if player_invincible>0.0 and (int(elapsed*14.0)%2)==0 else Color.WHITE
@@ -1073,6 +1126,12 @@ func _draw() -> void:
 		if not target.down and not target.escaped and target.kind in ["pistol", "rifle"] and float(target.windup) > 0.0:
 			var top: Vector2 = target.body.position + Vector2(0, -19)
 			draw_circle(top, 2.5, Color("#efb086"), true, -1, true)
+	for pile in loot:
+		if int(pile.get("house_floor", 0)) == active_house_floor:
+			for entry in pile.items:
+				if entry.item == "pistol":
+					draw_texture_rect(CZ_DROP_ART, Rect2(Vector2(pile.point) + Vector2(8, 6), Vector2(22, 17)), false)
+					break
 	for spark in motes:
 		var strength := float(spark["life"])/0.28
 		draw_circle(spark["point"],3.0*(1.0-strength)+1.0,Color(0.96,0.77,0.52,strength*0.55),false,0.9,true)

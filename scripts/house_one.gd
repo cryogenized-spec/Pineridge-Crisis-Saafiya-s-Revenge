@@ -39,10 +39,13 @@ func _ready() -> void:
 	add_child(marker)
 	player=Actor.new()
 	player.hero=true
+	player.z_index=2
 	player.position=START
 	add_child(player)
 	traffic=Traffic.new()
 	traffic.configure(player,450.0,625.0)
+	traffic.enable_clips = true
+	traffic.safe_landing = world.blocked
 	add_child(traffic)
 	world.traffic=traffic
 	encounter=Encounter.new()
@@ -50,6 +53,7 @@ func _ready() -> void:
 	encounter.configure(player,world)
 	add_child(encounter)
 	encounter.gunfire.connect(traffic.react_to_gunfire)
+	traffic.vehicle_clip.connect(encounter.vehicle_clip)
 	ChapterState.restore(get_tree(),encounter)
 	taxi = Taxi.new()
 	taxi.configure(encounter, player)
@@ -71,6 +75,9 @@ func _ready() -> void:
 		walkers.append(person)
 		profiles.append({"clock":float(i)*1.19,"roaming":i%4!=0})
 	encounter.register_bystanders(walkers)
+	traffic.road_users.assign(walkers)
+	for npc in encounter.actors:
+		traffic.road_users.append(npc.body)
 	camera=Camera2D.new()
 	camera.zoom=Vector2(1.85,1.85)
 	camera.position=START
@@ -91,7 +98,7 @@ func make_hud() -> void:
 		"02  /  THE BARRICADED HOUSE",
 		"Find the occupied house and check on the family at the front gate.",
 		"",
-		"WASD MOVE  •  Q RUN  •  E INTERACT  •  X KNIFE  •  I INVENTORY  •  R RELOAD  •  1–4 QUICK SLOTS  •  F FULLSCREEN"
+		"WASD MOVE  •  Q RUN  •  E INTERACT  •  X KNIFE  •  TAB STATS  •  I INVENTORY  •  R RELOAD  •  1–4 QUICK SLOTS  •  F FULLSCREEN"
 	)
 	objective = encounter.ornate_hud.story_objective
 	status = encounter.ornate_hud.story_status
@@ -152,6 +159,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_I: encounter.toggle_inventory()
 		KEY_X: encounter.swipe()
 		KEY_H: encounter.toggle_holster()
+		KEY_G: encounter.throw_brick()
 		KEY_F:
 			var mode := DisplayServer.window_get_mode()
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -182,14 +190,14 @@ func _physics_process(delta: float) -> void:
 	)
 	var low:=crouching
 	var fast:=running and not low
-	var speed:=53.0 if low else (148.0 if fast else 91.0)
+	var speed: float = (53.0 if low else (148.0 if fast else 91.0)) * encounter.profile.walk_scale() * encounter.inventory.tool_weight_scale()
 	var cadence:=1.0
 	if fast and input_vector.length_squared()>0.0:
 		cadence=1.0-0.48*cos((phase+delta/RUN_CYCLE*0.5)*TAU*2.0)
 	var delta_move:=input_vector.normalized()*speed*cadence*delta
 	if encounter.inventory_open():
 		delta_move=Vector2.ZERO
-	if encounter.player_hp<=0:
+	if encounter.player_hp<=0 or player.road_pose >= 0.0:
 		delta_move=Vector2.ZERO
 	var previous: Vector2=player.position
 	var next:=player.position+Vector2(delta_move.x,0)
@@ -208,7 +216,7 @@ func _physics_process(delta: float) -> void:
 	camera.position=player.position
 	for i in range(walkers.size()):
 		var person: Actor=walkers[i]
-		if person.down_phase>=0.0 or bool(person.get_meta("panic_run",false)):
+		if person.down_phase>=0.0 or person.road_pose >= 0.0 or bool(person.get_meta("panic_run",false)):
 			continue
 		var data: Dictionary=profiles[i]
 		var home: Vector2=person.get_meta("home")

@@ -10,8 +10,9 @@ const CROUCH_IDLE := preload("res://assets/characters/sprite_kit/saafiya_crouch_
 const CROUCH_WALK := preload("res://assets/characters/sprite_kit/saafiya_crouch_walk.png")
 const CROUCH_UPPER := preload("res://assets/characters/sprite_kit/saafiya_crouch_upper.png")
 const OFFHAND_UPPER := preload("res://assets/characters/sprite_kit/saafiya_offhand.png")
-const STILETTO_ICON := preload("res://assets/ui/inventory/stiletto.png")
+const BOWIE_ICON := preload("res://assets/weapons/Saafiya_Bowie.jpeg")
 const KNIFE_ICON := preload("res://assets/ui/icons/fairbairn_sykes.png")
+const CROWBAR_ICON := preload("res://assets/ui/inventory/crowbar.png")
 const TORCH_ICON := preload("res://assets/ui/inventory/torch.png")
 const DEFEAT_TILE := 192
 const DEFEAT_DURATION := 1.05
@@ -60,6 +61,7 @@ var defeat_heading := 0.0
 var gear_row := 0
 var gear_frame := 0
 var gear_heading := 0.0
+var road_pose := -1.0
 var accessory := ""
 var accessory_main := false
 var accessory_lit := false
@@ -90,6 +92,7 @@ func _ready() -> void:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	if hero:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		material = preload("res://assets/ui/inventory/green_screen.tres")
 
 func start_defeat() -> void:
 	gesture_time = 0.0
@@ -146,11 +149,13 @@ func draw_hero_standing(opacity: float) -> void:
 	draw_gait_layer(CROUCH_UPPER if crouched else HERO_UPPER, upper, gear_heading, size, opacity)
 
 func draw_accessory(opacity: float) -> void:
-	var prop := STILETTO_ICON
+	var prop := BOWIE_ICON
 	if accessory == "knife":
 		prop = KNIFE_ICON
 	elif accessory == "torch":
 		prop = TORCH_ICON
+	elif accessory == "crowbar":
+		prop = CROWBAR_ICON
 	var mount := Vector2(8, -4) if not accessory_main else Vector2(7, 5)
 	draw_set_transform(mount.rotated(gear_heading), gear_heading + PI * .5)
 	draw_texture_rect(prop, Rect2(-5, -5, 10, 10), false, Color(1, 1, 1, opacity))
@@ -286,6 +291,15 @@ func _draw() -> void:
 			beam[i] = beam[i].rotated(gear_heading)
 		draw_polygon(beam, PackedColorArray([Color(1,.90,.68,.28), Color(1,.88,.62,.04), Color(1,.90,.68,.09), Color(1,.88,.62,.04)]))
 	draw_circle(Vector2(2,3),10,Color(0.09,0.07,0.12,0.27),true,-1,true)
+	if road_pose >= 0.0:
+		if hero:
+			var frame := clampi(floori(road_pose * 15.0),0,15)
+			var cell := Rect2((frame % 4) * DEFEAT_TILE, (frame / 4) * DEFEAT_TILE, DEFEAT_TILE, DEFEAT_TILE)
+			draw_gait_layer(HERO_DEFEAT, cell, facing, Vector2.ONE * (DISPLAY_SIZE * DEFEAT_TILE / TILE))
+			return
+		if npc_reactions != null:
+			draw_reaction(0, reaction_frame(road_pose), facing)
+			return
 	if hero:
 		draw_hero()
 		return

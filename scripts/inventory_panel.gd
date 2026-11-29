@@ -39,14 +39,15 @@ const CASH_OUT := Rect2(1000, 495, 112, 34)
 const CLOSE := Rect2(1106, 28, 38, 34)
 const ICONS := {
 	"beretta":"res://assets/ui/icons/beretta_84fs.png",
-	"pistol":"res://assets/ui/nameplates/cz75_p07.png",
+	"pistol":"res://assets/props/rendered/CZ_75+P07.jpeg",
 	"rifle":"res://assets/ui/icons/norinco_akm.png",
 	"beretta_mag":"res://assets/ui/inventory/beretta_mag.tres",
 	"pistol_mag":"res://assets/ui/inventory/pistol_mag.tres",
 	"rifle_mag":"res://assets/ui/inventory/rifle_mag.tres",
 	"knife":"res://assets/ui/icons/fairbairn_sykes.png",
 	"cudgel":"res://assets/props/rendered/club_icon.png",
-	"brick":"res://assets/props/rendered/brick.png",
+	"brick":"res://assets/ui/inventory/half_brick.png",
+	"stiletto":"res://assets/weapons/Saafiya_Bowie.jpeg",
 	"slingshot":"res://assets/props/rendered/slingshot_icon.png",
 	"runner":"res://assets/props/rendered/bottle.png"
 }
@@ -91,6 +92,7 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	board = Surface.new()
+	board.material = preload("res://assets/ui/inventory/green_screen.tres")
 	root.add_child(board)
 	board.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	board.offset_left = -BOARD.x * 0.5
@@ -274,7 +276,11 @@ func paint_inspection(canvas: Control) -> void:
 	text_at(canvas, Vector2(878, 329), Model.ITEM_NAMES[item], TEXT, 21)
 	text_at(canvas, Vector2(878, 354), "%d × %d cells" % [size.x, size.y], MUTED, 13)
 	if item == "stiletto":
-		text_at(canvas, Vector2(878, 379), "Early 2000s  ·  Good condition  ·  R400", MUTED, 12)
+		text_at(canvas, Vector2(878, 379), "Laminate handle  ·  Good condition", MUTED, 12)
+	if item == "grinder" or item == "tool_battery":
+		text_at(canvas, Vector2(878, 379), ("Heavy   ·   %d / 3 charge" if item == "grinder" else "20V pack   ·   %d / 3 charge") % model.tool_charge, MUTED, 12)
+	if item == "crowbar":
+		text_at(canvas, Vector2(878, 379), "Medium weight  ·  Breaching tool", MUTED, 12)
 	canvas.draw_line(Vector2(878, 422), Vector2(1112, 422), TRIM)
 	text_at(canvas, Vector2(878, 452), "E by the Mustang to open its boot.", MUTED, 13)
 	text_at(canvas, Vector2(878, 479), "E by a downed opponent to search.", MUTED, 13)

@@ -17,19 +17,25 @@ const DRIVER_DOOR := Vector2(275,515)
 const TRUNK_POINT := Vector2(202.0,512.0)
 const CAR_LENGTH := 108.0
 const CAR_WIDTH := 43.0
+const SOUTH_LOTS := [Vector2(340,740), Vector2(955,740), Vector2(1570,740)]
+const SILVER_CAR := Rect2(1086,683,108,43)
+const TOOL_BOX := Vector2(173,525)
 const LOTS := [Vector2(168,93),Vector2(642,91),Vector2(1284,92),Vector2(1864,91)]
 const TREE_POINT := Vector2(2064, 77)
 const PARKED_ART := ["saafiya_car", "hatchback_russet", "sedan_silver", "utility_ivory"]
 const PARKED_FACING := [1, 1, -1, 1]
 var parked: Array[Rect2] = [
 	PLAYER_CAR,
-	Rect2(350,326,CAR_LENGTH,CAR_WIDTH),
-	Rect2(1110,657,CAR_LENGTH,CAR_WIDTH),
-	Rect2(1740,328,CAR_LENGTH,CAR_WIDTH)
+	Rect2(376,281,CAR_LENGTH,CAR_WIDTH),
+	SILVER_CAR,
+	Rect2(1498,284,CAR_LENGTH,CAR_WIDTH)
 ]
 var fixed_obstacles: Array[Rect2] = []
 var vehicle_marks := {}
 var cabin_open := false
+var access_points: Array[Dictionary] = []
+var enclosures: Array[Rect2] = []
+var carports: Array[Dictionary] = []
 
 func set_cabin_open(value: bool) -> void:
 	if value != cabin_open:
@@ -42,26 +48,66 @@ func _ready() -> void:
 		fixed_obstacles.append(r)
 	for i in range(LOTS.size()):
 		add_lot_collision(LOTS[i], true, i > 0)
-	for i in range(3):
-		add_lot_collision(Vector2(340.0 + float(i) * 615.0, 740.0), false, false)
+	for i in range(SOUTH_LOTS.size()):
+		add_lot_collision(SOUTH_LOTS[i], false, false)
+	for i in range(1, parked.size()):
+		var vehicle := parked[i]
+		var facing: int = PARKED_FACING[i]
+		for side in [-1,1]:
+			access_points.append({"kind":"car door", "at":vehicle.get_center() + Vector2(facing * 13, side * 25), "side":side,
+				"car":i, "locked":true, "open":false, "reinforced":false})
+		access_points.append({"kind":"trunk", "at":vehicle.get_center() + Vector2(-facing * 57, 0), "car":i, "locked":true, "open":false, "reinforced":false})
 	fixed_obstacles.append(Rect2(TREE_POINT - Vector2(6, 5), Vector2(12, 10)))
 	queue_redraw()
 
 func blocked(p: Vector2, radius: float = 7.0) -> bool:
 	if is_instance_valid(traffic) and traffic.blocked(p,radius):
 		return true
+	return fixed_blocked(p, radius)
+
+func fixed_blocked(p: Vector2, radius: float = 7.0) -> bool:
 	if not Rect2(Vector2.ZERO, SIZE).grow(-radius).has_point(p):
 		return true
 	for r in fixed_obstacles:
 		if r.grow(radius).has_point(p):
 			return true
+	for panel in access_points:
+		if panel.kind == "gate" and not panel.open and panel.rect.grow(radius).has_point(p):
+			return true
 	return false
 
-func add_lot_collision(lot: Vector2, north: bool, open: bool) -> void:
+func closest_access(point: Vector2) -> Dictionary:
+	var result: Dictionary = {}
+	var best := 29.0
+	for panel in access_points:
+		var distance := point.distance_to(panel.at)
+		if distance < best:
+			best = distance
+			result = panel
+	return result
+
+func add_lot_collision(lot: Vector2, north: bool, _legacy_open: bool) -> void:
 	var fence := lot.y + (239.0 if north else 6.0)
-	fixed_obstacles.append(Rect2(lot + Vector2(38, 37), Vector2(238, 148)))
-	fixed_obstacles.append(Rect2(lot.x, fence - 3, 60 if open else 151, 7))
-	fixed_obstacles.append(Rect2(lot.x + 151, fence - 3, 171, 7))
+	var rear := lot.y + (4.0 if north else 237.0)
+	var gate_x := lot.x + (133 if lot == SOUTH_LOTS[1] else 58)
+	var gate_width := 94.0
+	fixed_obstacles.append(Rect2(lot + Vector2(38, 37 if north else 69), Vector2(238, 148)))
+	fixed_obstacles.append(Rect2(lot.x, fence - 3, gate_x - lot.x, 7))
+	fixed_obstacles.append(Rect2(gate_x + gate_width, fence - 3, lot.x + 323 - gate_x - gate_width, 7))
+	fixed_obstacles.append(Rect2(lot.x, rear - 3, 323, 7))
+	fixed_obstacles.append(Rect2(lot.x, lot.y + 4, 6, 235))
+	fixed_obstacles.append(Rect2(lot.x + 320, lot.y + 4, 6, 235))
+	var area := Rect2(gate_x, fence - 3.0, gate_width, 7)
+	access_points.append({"kind":"gate", "at":area.get_center(), "rect":area, "lot":lot,
+		"locked":true, "open":false, "jacobs":lot == LOTS[-1], "reinforced":lot == LOTS[2]})
+	enclosures.append(Rect2(lot + Vector2(7, 8), Vector2(310, 226)))
+	var parking := Rect2(lot.x + 207, lot.y + (186 if north else 16), 106, 46)
+	if lot == LOTS[0]:
+		parking = parked[1].grow(10)
+	elif lot == LOTS[2]:
+		parking = parked[3].grow(10)
+	var roofs := [Color("#6c6065"), Color("#546867"), Color("#77634f")]
+	carports.append({"area":parking,"tint":roofs[(enclosures.size() - 1) % roofs.size()],"alpha":.97})
 
 func impact_vehicle(contact: Vector2, heading: Vector2, aim: Vector2) -> Vector2:
 	if is_instance_valid(traffic):
@@ -96,14 +142,23 @@ func _draw() -> void:
 	for i in range(LOTS.size()):
 		draw_lot(LOTS[i],i,true)
 	for i in range(3):
-		draw_lot(Vector2(340.0+float(i)*615.0,740.0),i+1,false)
+		draw_lot(SOUTH_LOTS[i],i+1,false)
 	for i in range(44):
 		var x := 50.0+float(i)*52.0
 		draw_shrub(Vector2(x,350.0+float((i*7)%13)),i)
 		draw_shrub(Vector2(x+15,702.0+float((i*5)%13)),i+11)
+	var bay := SILVER_CAR.grow(7)
+	draw_rect(bay, Color("#777a79"))
+	draw_rect(bay, Color("#b5a78a"), false, 1.5)
+	for spot in carports:
+		draw_rect(spot.area, Color("#888275"))
 	for i in range(parked.size()):
 		Art.vehicle(self, parked[i], PARKED_ART[i], PARKED_FACING[i])
 		Damage.draw(self, parked[i], PARKED_ART[i], PARKED_FACING[i], vehicle_marks.get(i, {}))
+	for panel in access_points:
+		if panel.has("car") and panel.open:
+			draw_open_panel(panel)
+	draw_texture_rect(Art.CRATE, Rect2(TOOL_BOX - Vector2(9, 9), Vector2(18,18)),false)
 	if cabin_open:
 		var door := PackedVector2Array([Vector2(260,495), Vector2(269,496), Vector2(284,517), Vector2(278,522)])
 		draw_colored_polygon(door, Color("#282437"))
@@ -129,29 +184,60 @@ func draw_lot(at: Vector2, index: int, north: bool) -> void:
 	draw_rect(shadow,Color(0.09,0.11,0.14,0.31))
 	draw_rect(Rect2(at,Vector2(w,depth)),Color("#687760"))
 	draw_rect(Rect2(at+Vector2(5,6),Vector2(w-10,depth-12)),Color("#7b8570"))
-	var open_drive := north and index > 0
-	if open_drive:
-		var paved := Rect2(at + Vector2(65, 189), Vector2(73, ROAD_TOP - at.y - 188))
-		draw_rect(paved, Color("#8a8276"))
-		for y in range(int(paved.position.y) + 8, int(paved.end.y), 9):
-			draw_line(Vector2(paved.position.x + 3, y), Vector2(paved.end.x - 3, y), Color("#69685e"))
-	var roof := Rect2(at+Vector2(38,37),Vector2(238,148))
+	var gate: Dictionary = {}
+	for panel in access_points:
+		if panel.kind == "gate" and panel.lot == at:
+			gate = panel
+			break
+	var x: float = gate.rect.position.x
+	var y: float = gate.at.y
+	var low := y - (53.0 if north else 90.0)
+	draw_rect(Rect2(x+5, low, 84, 108), Color("#92877b"))
+	if north:
+		draw_rect(Rect2(x+5, y, 84, ROAD_TOP - y - 4.0), Color("#92877b"))
+	else:
+		draw_rect(Rect2(x+5, ROAD_BOTTOM + 13.0, 84, y-ROAD_BOTTOM-13.0), Color("#92877b"))
+	var spur_y := at.y + (193.0 if north else 17.0)
+	draw_rect(Rect2(x+7, spur_y, at.x+274-x, 44), Color("#8d8377"))
+	for step in range(1, 4):
+		var seam_y := spur_y + step * 11.0
+		draw_line(Vector2(x+9,seam_y),Vector2(at.x+272,seam_y),Color("#7e776d"),.8)
+	var roof := Rect2(at+Vector2(38,37 if north else 69),Vector2(238,148))
 	var facade: Texture2D = RIDGE_HOUSE if north and index == LOTS.size() - 1 else Art.HOUSES[index % Art.HOUSES.size()]
 	Art.building(self, roof, facade)
 	var garden_y := at.y+210 if north else at.y+10
 	for j in range(4):
-		if open_drive and j == 1:
+		if j in [1, 3]:
 			continue
 		draw_shrub(Vector2(at.x+23.0+float(j)*81.0,garden_y),index*10+j)
-	# The three boundary pieces preserve the driveway opening and the lot positions.
 	var boundary_y := at.y + depth - 6.0 if north else at.y + 6.0
-	draw_texture_rect(Art.WALL, Rect2(at.x - 3, boundary_y - 9, 61, 20), false)
-	draw_texture_rect(Art.GATE_OPEN if open_drive else Art.GATE, Rect2(at.x + 54, boundary_y - 14, 96, 30), false)
-	Art.fence_run(self, at.x + 151, at.x + w - 5, boundary_y)
+	var back_y := at.y + (4.0 if north else 237.0)
+	Art.fence_run(self, at.x, x, boundary_y)
+	draw_texture_rect(Art.GATE_OPEN if gate.open else Art.GATE, Rect2(x, boundary_y - 14, 94, 30), false)
+	Art.fence_run(self, x + 94, at.x + w - 5, boundary_y)
+	Art.fence_run(self, at.x, at.x + w - 5, back_y)
+	for edge in [at.x+3.0,at.x+w-4.0]:
+		draw_line(Vector2(edge,at.y+7),Vector2(edge,at.y+237),Color("#726c65"),4)
+		for p in range(7):
+			draw_rect(Rect2(edge-2.5,at.y+9+p*36,5,6),Color("#b2a694"))
 	draw_texture_rect(Art.BIN, Rect2(at.x + 4, at.y + 10, 22, 24), false)
 	draw_texture_rect(Art.CRATE, Rect2(at.x + 296, at.y + 12, 22, 22), false)
 	if index == 2:
 		draw_texture_rect(Art.PARKING, Rect2(at + Vector2(275, 48), Vector2(48, 87)), false)
+
+func draw_open_panel(panel: Dictionary) -> void:
+	var bounds := parked[int(panel.car)]
+	var x: float = panel.at.x
+	var side: int = panel.get("side",-1)
+	var pivot := Vector2(x,bounds.get_center().y + float(side)*20.0) if panel.kind == "car door" else Vector2(x, bounds.get_center().y)
+	var shape := PackedVector2Array([
+		pivot, pivot + Vector2(-9,side*17), pivot + Vector2(16,side*21), pivot + Vector2(20,side*3)
+	]) if panel.kind == "car door" else PackedVector2Array([
+		pivot + Vector2(1,-15), pivot + Vector2(-13,-12), pivot + Vector2(-13,12), pivot + Vector2(1,15)
+	])
+	draw_colored_polygon(shape,Color("#2b3740"))
+	shape.append(shape[0])
+	draw_polyline(shape,Color("#a7a39b"),1.4,true)
 
 func draw_tree(p: Vector2, seed: int) -> void:
 	var shift := float(seed%7)
