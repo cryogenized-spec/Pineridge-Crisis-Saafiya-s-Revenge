@@ -13,6 +13,7 @@ const BARK_RECORDINGS := {
 var breed := 0
 var working := false
 var deceased := false
+const DEBRIS_ART := preload("res://assets/ui/stefan_house/debris.svg")
 var enclosure := Rect2()
 var fence_y := 0.0
 var home := Vector2.ZERO
@@ -83,6 +84,7 @@ func _draw() -> void:
 		return
 	var w := 27.0 if breed >= 5 else 39.0
 	if deceased:
+		draw_texture_rect(DEBRIS_ART, Rect2(-Vector2.ONE * 25.0, Vector2.ONE * 50.0), false)
 		draw_circle(Vector2(2, 4), w * .29, Color("#54282c"))
 		draw_set_transform(Vector2.ZERO, .95)
 		draw_texture_rect(frames[0], Rect2(-Vector2.ONE * w * .5, Vector2.ONE * w), false, Color(.64, .61, .61))
