@@ -590,13 +590,13 @@ func run_district_smoke() -> void:
 	var walk := profile.walk_scale()
 	encounter.handle_inventory_shortcut(KEY_TAB)
 	assert(encounter.sheet.open)
-	encounter.sheet._input(house_test_key(KEY_2))
+	encounter.sheet._input(house_test_key(KEY_7))
 	encounter.sheet._input(house_test_key(KEY_TAB))
 	assert(not encounter.sheet.open)
 	assert(profile.walk_scale() > walk and profile.throw_spread() < .19)
 	var saved := Encounter.RPG.new()
 	saved.restore(profile.snapshot())
-	assert(saved.attributes == profile.attributes and saved.points == profile.points)
+	assert(saved.stats == profile.stats and saved.points == profile.points)
 	assert(district.dogs.size() == 7 and district.dogs.filter(func(dog): return dog.breed >= 5).size() == 2)
 	var bark_paths: Array[String] = []
 	for dog in district.dogs:

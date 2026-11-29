@@ -1,7 +1,7 @@
 extends CanvasLayer
 
 const Profile := preload("res://scripts/rpg_profile.gd")
-const DETAILS := ["Melee and intimidation", "Movement and throwing", "Diplomacy and bluff", "Command and intimidation"]
+const DETAILS := ["Physical capacity", "Fatigue resistance", "Movement", "Awareness", "Resolve", "Arcade proficiency", "Coordination", "Concealment", "Dialogue", "Presence"]
 var profile: Profile
 var open := false
 var background: ColorRect
@@ -20,8 +20,8 @@ func _ready() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	panel.offset_left = -285
 	panel.offset_right = 285
-	panel.offset_top = -202
-	panel.offset_bottom = 202
+	panel.offset_top = -310
+	panel.offset_bottom = 310
 	var frame := StyleBoxFlat.new()
 	frame.bg_color = Color("#231c28")
 	frame.border_color = Color("#a47d64")
@@ -33,7 +33,7 @@ func _ready() -> void:
 	frame.content_margin_bottom = 22
 	panel.add_theme_stylebox_override("panel",frame)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation",14)
+	column.add_theme_constant_override("separation",6)
 	panel.add_child(column)
 	var title := Label.new()
 	title.text = "SAAFIYA  /  CHARACTER"
@@ -41,11 +41,12 @@ func _ready() -> void:
 	column.add_child(title)
 	summary = Label.new()
 	column.add_child(summary)
-	for i in range(4):
+	for i in range(Profile.NAMES.size()):
 		var row := HBoxContainer.new()
 		column.add_child(row)
 		var name_chip := Label.new()
 		name_chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_chip.add_theme_font_size_override("font_size",16)
 		row.add_child(name_chip)
 		rows.append(name_chip)
 		var add_point := Button.new()
@@ -75,13 +76,16 @@ func _input(event: InputEvent) -> void:
 	if event.keycode in [KEY_TAB, KEY_ESCAPE, KEY_Q]:
 		toggle()
 		get_viewport().set_input_as_handled()
-	elif event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
+	elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		profile.allocate(event.keycode - KEY_1)
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_0:
+		profile.allocate(9)
 		get_viewport().set_input_as_handled()
 
 func refresh() -> void:
 	var point_label := "point" if profile.points == 1 else "points"
 	summary.text = "Level %d    •    %d / %d XP    •    %d stat %s" % [profile.level,profile.xp,Profile.XP_PER_LEVEL,profile.points,point_label]
 	for i in range(rows.size()):
-		rows[i].text = "%s  %d    ·    %s" % [Profile.NAMES[i],profile.attributes[i],DETAILS[i]]
-		buttons[i].disabled = profile.points <= 0 or profile.attributes[i] >= 10
+		rows[i].text = "%s  %d    ·    %s" % [Profile.NAMES[i],profile.stats[i],DETAILS[i]]
+		buttons[i].disabled = profile.points <= 0 or profile.stats[i] >= Profile.MAX_STAT

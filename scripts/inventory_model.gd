@@ -75,6 +75,10 @@ func tool_weight_scale() -> float:
 		weight += 2
 	return maxf(.82, 1.0 - weight * .009)
 
+# Occupancy proxy, not actual mass. Vehicle cargo is intentionally excluded.
+func carried_burden() -> float:
+	return clampf((float(bag.size()) / float(capacity()) - .65) / .35, 0.0, 1.0)
+
 func capacity() -> int:
 	return BACKPACK_CAPACITY if backpack_equipped else BASE_CAPACITY
 
