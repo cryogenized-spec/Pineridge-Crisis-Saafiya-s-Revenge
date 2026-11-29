@@ -48,7 +48,6 @@ func _ready() -> void:
 	traffic.enable_clips = true
 	traffic.enable_patrols = true
 	traffic.safe_landing = world.fixed_blocked
-	traffic.vehicle_clip.connect(vehicle_clip)
 	add_child(traffic)
 	world.traffic=traffic
 	encounter = Encounter.new()
@@ -56,6 +55,7 @@ func _ready() -> void:
 	encounter.configure(player,world)
 	add_child(encounter)
 	encounter.gunfire.connect(traffic.react_to_gunfire)
+	traffic.vehicle_clip.connect(encounter.vehicle_clip)
 	jacobs = JacobsHouse.new()
 	jacobs.configure(player, encounter)
 	jacobs.moved_floor.connect(move_to_house_floor)
@@ -128,10 +128,6 @@ func advance_stage() -> void:
 	finished = true
 	ChapterState.store(get_tree(),encounter)
 	get_tree().change_scene_to_file(NEXT_SCENE)
-
-func vehicle_clip(body: Actor, direction: Vector2) -> void:
-	if body == player:
-		encounter.hurt_player(direction, 1, true)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):

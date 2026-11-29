@@ -862,6 +862,10 @@ func hurt_player(direction: Vector2 = Vector2.ZERO, damage: int = 1, nonlethal: 
 	update_hud()
 	return true
 
+func vehicle_clip(body: Actor, direction: Vector2) -> void:
+	if body == avatar:
+		hurt_player(direction, 1, true)
+
 func update_character(target: Dictionary, delta: float) -> void:
 	var body: Actor = target["body"]
 	var accessory: Node2D = target["attachment"]
