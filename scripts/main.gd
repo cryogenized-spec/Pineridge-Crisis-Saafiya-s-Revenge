@@ -114,6 +114,7 @@ func _unhandled_key_input(event:InputEvent) -> void:
 				crouch_enabled = not crouch_enabled
 			KEY_I: encounters.toggle_inventory()
 			KEY_X: encounters.swipe()
+			KEY_H: encounters.toggle_holster()
 			KEY_E:
 				if encounters.open_nearby_loot():
 					return
@@ -127,8 +128,8 @@ func _unhandled_key_input(event:InputEvent) -> void:
 					objective.text="Route complete · Esc to restart"
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
-		encounters.fire_player()
+	if event is InputEventMouseButton and event.pressed:
+		encounters.handle_mouse(event.button_index, get_global_mouse_position())
 
 func _physics_process(delta:float) -> void:
 	elapsed+=delta

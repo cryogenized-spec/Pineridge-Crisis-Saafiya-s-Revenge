@@ -10,6 +10,7 @@ static func store(tree: SceneTree, battle: Node) -> void:
 		"spares":battle.spares.duplicate(),
 		"unlocked":battle.unlocked.duplicate(),
 		"slot":int(battle.slot),
+		"missing_guns":battle.missing_guns.duplicate(),
 		"looter_takedowns":int(battle.looter_takedowns),
 		"inventory":battle.inventory.snapshot()
 	})
@@ -28,6 +29,7 @@ static func restore(tree: SceneTree, battle: Node) -> void:
 		if unlocked.size()>i:
 			battle.unlocked[i]=bool(unlocked[i])
 	battle.slot=clampi(int(saved.get("slot",0)),0,2)
+	battle.missing_guns.assign(saved.get("missing_guns", []))
 	if not bool(battle.unlocked[battle.slot]):
 		battle.slot=0
 	if saved.has("inventory"):

@@ -6,6 +6,9 @@ const Actor := preload("res://scripts/actor.gd")
 const Encounter := preload("res://scripts/encounter.gd")
 const GroundDecals := preload("res://scripts/ground_decals.gd")
 const Feedback := preload("res://scripts/character_feedback.gd")
+const Struggle := preload("res://scripts/house_struggle.gd")
+const WeaponVisual := preload("res://scripts/weapon_visual.gd")
+const CHAIR_ART := preload("res://assets/props/rendered/jacobs_chair.png")
 const Props := preload("res://scripts/prop_library.gd")
 const Wheel := preload("res://scripts/house_action_wheel.gd")
 const Dialogue := preload("res://scripts/house_dialogue.gd")
@@ -30,6 +33,11 @@ const STAIR := Vector2(746, 367)
 const LOOTER_AT := Vector2(607, 312)
 const LOCKED_DOOR := Vector2(607, 286)
 const CLUB_AT := Vector2(510, 251)
+const PANTRY := Rect2(103, 125, 300, 89)
+const PANTRY_GATE := Rect2(301, 215, 64, 12)
+const PANTRY_DOOR := Vector2(333, 224)
+const PANTRY_ANCHOR := Vector2(333, 244)
+const CHAIR_AT := Vector2(685, 328)
 const ACTION_RANGE := 168.0
 const DAZE_DURATION := 1.55
 const PRESENCE := 3
@@ -39,16 +47,19 @@ const LOOTERS := [
 	[1, Vector2(575, 318), 0, "kitchen", 3],
 	[1, Vector2(725, 294), 6, "stairs", 4],
 	[1, CLUB_AT + Vector2(0, -14), 4, "club", 5],
-	[1, Vector2(345, 321), 2, "lounge", 4],
+	[1, Vector2(355, 348), 2, "lounge", 4],
 	[2, LOOTER_AT, 7, "knocker", 3],
-	[2, Vector2(331, 214), 9, "bedroom", 4],
+	[2, Vector2(266, 192), 9, "bedroom", 4],
+	[2, Vector2(378, 203), 2, "wardrobe", 3],
+	[2, Vector2(344, 251), 6, "corner", 5],
 ]
-const PARLOR := [Rect2(122, 178, 56, 122), Rect2(225, 221, 107, 56), Rect2(200, 331, 121, 35)]
+const PARLOR := [Rect2(122,242,56,124), Rect2(233,273,102,53), Rect2(196,367,106,32), Rect2(114,132,270,16)]
 const KITCHEN := [Rect2(530, 138, 233, 44), Rect2(691, 183, 72, 57), Rect2(546, 226, 103, 57)]
 const BEDROOM := [Rect2(142, 149, 114, 76), Rect2(353, 143, 54, 102), Rect2(143, 242, 74, 26)]
 const DOWN_WALLS := [
 	Rect2(92, 110, 331, 14), Rect2(475, 110, 333, 14),
-	Rect2(413, 140, 12, 137), Rect2(470, 270, 12, 104)
+	Rect2(413, 140, 12, 137), Rect2(470, 270, 12, 104),
+	Rect2(92,215,209,12), Rect2(365,215,49,12), Rect2(404,121,12,100)
 ]
 const UP_WALLS := [
 	Rect2(92, 279, 181, 14), Rect2(327, 279, 481, 14),
@@ -60,6 +71,18 @@ const PAPER := Color("#e9d7b9")
 var floor_number := 0
 var battle: Encounter
 var wheel: Wheel
+var struggle: Struggle
+var grapplers: Array[Dictionary] = []
+var grab_guard := 0.0
+var escape_shot: Dictionary = {}
+var finishing_shot: Dictionary = {}
+var pantry_locked := false
+var door_span := .18
+var downstairs_noise := 0
+var upstairs_alert := false
+var chair_thrown := false
+var flying_chair: Dictionary = {}
+var chair_follow := -1.0
 var looters: Array[Dictionary] = []
 var floor_decals: Array[GroundDecals] = [null]
 var floor_paths: Array[AStarGrid2D] = [null]
@@ -103,6 +126,10 @@ func _ready() -> void:
 		floor_paths.append(make_paths(floor_id))
 	for description in LOOTERS:
 		add_looter(description)
+	struggle = Struggle.new()
+	add_child(struggle)
+	struggle.escaped.connect(win_struggle)
+	struggle.overwhelmed.connect(lose_struggle)
 	wheel = Wheel.new()
 	add_child(wheel)
 	spoken = Feedback.new()
@@ -156,7 +183,9 @@ func interact() -> bool:
 		return false
 	var local := point - VIEW.position
 	if floor_number == 1:
-		if local.distance_to(ENTRY) <= 27.0:
+		if local.distance_to(PANTRY_DOOR) <= 32.0 and local.y >= PANTRY_DOOR.y - 5.0:
+			operate_pantry()
+		elif local.distance_to(ENTRY) <= 27.0:
 			change_floor(0, FRONT)
 		elif local.distance_to(PATIO_EXIT) <= 26.0:
 			if back_unlocked:
@@ -182,10 +211,15 @@ func interact() -> bool:
 	return true
 
 func change_floor(next_floor: int, point: Vector2) -> void:
+	if next_floor != 2:
+		flying_chair = {}
 	floor_number = next_floor
 	battle.active_house_floor = next_floor
 	elapsed = 0.0
 	quest_notice = ""
+	if struggle.active():
+		struggle.cancel()
+		release_grapple()
 	wheel.dismiss()
 	wheel.show_hint(false)
 	highlighted = {}
@@ -197,6 +231,8 @@ func change_floor(next_floor: int, point: Vector2) -> void:
 	for looter in looters:
 		show_looter(looter)
 	moved_floor.emit(point + VIEW.position if indoors() else point)
+	if next_floor == 2 and downstairs_noise > 0 and not upstairs_alert:
+		alert_upstairs()
 	if next_floor == 1:
 		for index in [0, 1]:
 			var looter := looters[index]
@@ -263,6 +299,8 @@ func blocked(world_point: Vector2, radius: float = 7.0) -> bool:
 	return floor_blocked(world_point - VIEW.position, floor_number, radius)
 
 func floor_blocked(point: Vector2, floor_id: int, radius: float) -> bool:
+	if floor_id == 1 and pantry_locked and PANTRY_GATE.grow(radius).has_point(point):
+		return true
 	if not BUILDING.grow(-radius).has_point(point) and not (floor_id == 1 and PATIO.grow(-radius).has_point(point)):
 		return true
 	var solids := PARLOR + KITCHEN + DOWN_WALLS if floor_id == 1 else BEDROOM + UP_WALLS
@@ -277,6 +315,8 @@ func objective() -> String:
 	var point := hero.position
 	var local := point - VIEW.position
 	if floor_number == 1:
+		if local.distance_to(PANTRY_DOOR) <= 32.0 and local.y >= PANTRY_DOOR.y - 5.0:
+			return "E  ·  Unlock the pantry" if pantry_locked else "E  ·  Fold and lock the pantry door"
 		if local.distance_to(ENTRY) <= 27:
 			return "E  ·  Front door to Upper Pineridge"
 		if local.distance_to(PATIO_EXIT) <= 26:
@@ -305,12 +345,16 @@ func _process(delta: float) -> void:
 	notice_left = maxf(0.0, notice_left - delta)
 	if notice_left <= 0.0:
 		quest_notice = ""
+	advance_unwatched_off_floor(delta)
 	if not indoors():
 		var distance := hero.position.distance_to(OWNER_AT)
 		if distance < 48.0 or (distance < 200.0 and battle.stage_trace(OWNER_AT, hero.position) == hero.position):
 			resident.animate(delta, Vector2.ZERO, (hero.position - OWNER_AT).angle())
 		return
-	var ready := battle.player_hp > 0 and not dialogue.open and not battle.inventory_open() and stagger_time <= 0.0
+	door_span = move_toward(door_span, 1.0 if pantry_locked else .18, delta * 4.0)
+	grab_guard = maxf(0.0, grab_guard - delta)
+	struggle.advance(delta)
+	var ready := not struggle.active() and battle.player_hp > 0 and not dialogue.open and not battle.inventory_open() and stagger_time <= 0.0
 	highlighted = (wheel_target if wheel.open else action_target()) if ready else {}
 	wheel.show_hint(not highlighted.is_empty())
 	spoken.position = hero.position + Vector2(0, -9)
@@ -318,6 +362,7 @@ func _process(delta: float) -> void:
 	family_voice.advance(delta)
 	if dialogue.open or wheel.open or battle.inventory_open():
 		return
+	step_chair(delta)
 	for looter in looters:
 		if looter.house_floor == floor_number and not looter.escaped:
 			step_looter(looter, delta)
@@ -341,6 +386,13 @@ func _draw() -> void:
 		draw_arc(at, 11.0, .15, PI - .15, 18, Color("#8cd7f0"), 1.5, true)
 	if stagger_time > 0.0:
 		draw_stagger_stars()
+	if not flying_chair.is_empty():
+		var flight: float = flying_chair.age / .55
+		var point: Vector2 = flying_chair.start.lerp(flying_chair.end, flight)
+		point.y -= sin(flight * PI) * 30.0
+		draw_set_transform(point, flight * 3.9)
+		draw_texture_rect(CHAIR_ART, Rect2(-16, -16, 32, 32), false)
+		draw_set_transform(Vector2.ZERO)
 
 func draw_stagger_stars() -> void:
 	for i in range(4):
@@ -354,7 +406,9 @@ func draw_stagger_stars() -> void:
 
 func draw_lower() -> void:
 	draw_texture_rect(LOWER_ART, Rect2(Vector2.ZERO, VIEW.size), false)
-	room_label(Vector2(214, 152), "LOUNGE")
+	room_label(Vector2(184, 160), "PANTRY")
+	room_label(Vector2(212, 259), "LOUNGE")
+	draw_pantry_door()
 	room_label(Vector2(557, 205), "KITCHEN")
 	world_marker(PATIO_EXIT, "BACK DOOR" if back_unlocked else "BACK DOOR · BOLTED")
 	if not club_taken and not looters[2].down:
@@ -370,6 +424,8 @@ func draw_upper() -> void:
 	if looters[4].state == "idle" and not looters[4].down and (absf(clock - .24) < .055 or absf(clock - .46) < .055):
 		draw_line(Vector2(593, 267), Vector2(586, 258), GOLD, 1.8, true)
 		draw_line(Vector2(618, 267), Vector2(626, 259), GOLD, 1.8, true)
+	if upstairs_alert and not chair_thrown:
+		draw_texture_rect(CHAIR_ART, Rect2(CHAIR_AT + Vector2(-13, -13), Vector2(26, 26)), false)
 	room_label(Vector2(270, 153), "OPEN ROOM")
 	room_label(Vector2(563, 199), "BARRICADED ROOM")
 	world_marker(STAIR, "DOWNSTAIRS")
@@ -398,7 +454,12 @@ func add_looter(description: Array) -> void:
 	feedback.hide()
 	add_child(feedback)
 	var prop := Sprite2D.new()
-	prop.texture = Props.texture("club_icon") if description[3] == "club" else null
+	if description[3] == "club":
+		prop.texture = Props.texture("club_icon")
+	elif description[3] == "bedroom":
+		prop.texture = Props.texture("blade_icon")
+	elif description[3] == "wardrobe":
+		prop.texture = preload("res://assets/ui/inventory/pillow_sack.png")
 	prop.scale = Vector2.ONE * 0.105
 	prop.z_index = 1
 	prop.hide()
@@ -406,8 +467,10 @@ func add_looter(description: Array) -> void:
 	var prefix := "res://assets/characters/reactions/house_"
 	looters.append({
 		"body": actor, "feedback": feedback, "attachment": prop, "house_floor": floor_id,
-		"decals": floor_decals[floor_id], "kind": "unarmed", "hp": 2, "down": false,
-		"escaped": false, "fall_variant": looters.size(), "male_voice": true,
+		"decals": floor_decals[floor_id], "kind": "pillow_sack" if description[3] == "wardrobe" else "unarmed", "hp": 2, "down": false,
+		"escaped": false, "fall_variant": looters.size(), "male_voice": true, "stolen": -1,
+		"hidden": description[3] == "wardrobe", "nerve": 0.0, "unwatched": 0.0,
+		"secured_at": Vector2.ZERO,
 		"role": description[3], "resolve": description[4], "state": "idle",
 		"noticed": false, "yield_clock": 0.0, "withdraw": 0.0, "cooldown": 0.0,
 		"swing": -1.0, "landed": false, "heard_warning": false, "pressure": 0.0,
@@ -416,7 +479,7 @@ func add_looter(description: Array) -> void:
 	})
 
 func show_looter(looter: Dictionary) -> void:
-	var present: bool = looter.house_floor == floor_number and not looter.escaped
+	var present: bool = looter.house_floor == floor_number and not looter.escaped and not looter.hidden
 	looter.body.visible = present
 	looter.feedback.visible = present
 
@@ -492,7 +555,7 @@ func plead(looter: Dictionary, words: String) -> void:
 	looter.feedback.show_caption(words, 4.0)
 
 func valid(looter: Dictionary) -> bool:
-	return looter.house_floor == floor_number and not looter.down and not looter.escaped
+	return looter.house_floor == floor_number and not looter.down and not looter.escaped and not looter.hidden and looter.state != "confined"
 
 func step_looter(looter: Dictionary, delta: float) -> void:
 	var body: Actor = looter.body
@@ -500,9 +563,22 @@ func step_looter(looter: Dictionary, delta: float) -> void:
 	feedback.advance(delta)
 	if looter.down:
 		battle.advance_collapse(looter, delta)
+		if looter.get("subdued", false):
+			looter.subdued_time = maxf(0.0, float(looter.subdued_time) - delta)
+			if looter.subdued_time <= 0.0:
+				looter.subdued = false
 		return
-	if battle.player_hp <= 0:
+	if battle.player_hp <= 0 or looter.state == "confined":
 		return
+	if looter.hidden:
+		if floor_number != 2 or hero.position.x - VIEW.position.x > 439.0 or hero.position.y - VIEW.position.y >= 265.0:
+			return
+		looter.hidden = false
+		body.position = VIEW.position + Vector2(338, 188)
+		show_looter(looter)
+		alert(looter)
+		plead(looter, "All right! I’ve got the stuff here.")
+		looter.attachment.show()
 	var offset := hero.position - body.position
 	var distance := offset.length()
 	var seen := distance < 182.0 and trace(body.position, hero.position) == hero.position
@@ -510,6 +586,24 @@ func step_looter(looter: Dictionary, delta: float) -> void:
 	var step := Vector2.ZERO
 	var heading := offset.angle()
 	body.action_phase = -1.0
+	if looter.state == "grabbing":
+		body.action_atlas = looter.strike
+		body.action_phase = .53
+		body.animate(delta, Vector2.ZERO, heading)
+		return
+	if looter.state == "armed":
+		step_armed(looter, delta, seen)
+		body.animate(delta, Vector2.ZERO, heading)
+		return
+	if looter.state == "reeling":
+		looter.cooldown -= delta
+		if looter.cooldown <= 0.0:
+			looter.state = "rushing"
+		else:
+			step = walk_toward(body, body.position - offset.normalized() * 25.0, 32.0, delta)
+			body.animate(delta, step, heading)
+			feedback.position = body.position
+			return
 	if looter.state == "idle":
 		match looter.role:
 			"knocker":
@@ -523,10 +617,21 @@ func step_looter(looter: Dictionary, delta: float) -> void:
 				elif seen and distance < 110.0 and not training_on and (shots_inside > 0 or looters[0].noticed) \
 						and Vector2.from_angle(hero.facing).dot(-offset.normalized()) < -.18:
 					looter.state = "rushing"
-			"lounge", "bedroom":
+			"lounge", "bedroom", "corner":
 				if seen and distance < 118.0:
-					alert(looter)
-					plead(looter, "Okay! I’ll stay here.")
+					if upstairs_alert and looter.role != "lounge":
+						looter.state = "rushing"
+						if looter.role == "bedroom":
+							looter.kind = "knife"
+							looter.attachment.show()
+					else:
+						alert(looter)
+						plead(looter, "Okay! I’ll stay here.")
+			"chair":
+				if seen and distance < 115.0 and flying_chair.is_empty() and not chair_thrown:
+					chair_thrown = true
+					flying_chair = {"start": body.position, "end": hero.position, "age": 0.0}
+					looter.state = "rushing"
 	if looter.state in ["pleading", "waiting"]:
 		if looter.state == "pleading" and looter.role in ["kitchen", "stairs"]:
 			var club := looters[2]
@@ -548,21 +653,15 @@ func step_looter(looter: Dictionary, delta: float) -> void:
 			body.action_phase = (7.0 + fposmod(body.gait_phase * 4.0, 1.0) * 4.0) / 11.0
 	elif looter.state == "rushing":
 		step = rush(looter, delta, distance, offset)
-	elif looter.state == "leaving":
-		var exit := VIEW.position + (STAIR if floor_number == 2 else ENTRY)
-		step = walk_toward(body, exit, 53.0, delta)
+	elif looter.state in ["escorted", "pantry_wait", "fleeing"]:
+		step = step_custody(looter, delta, seen, distance)
 		heading = step.angle() if not step.is_zero_approx() else body.facing
-		if body.position.distance_to(exit) <= 13.0:
-			if floor_number == 2:
-				looter.house_floor = 1
-				looter.decals = floor_decals[1]
-				body.position = VIEW.position + STAIR + Vector2(-14, 0)
-			else:
-				looter.escaped = true
-			show_looter(looter)
+		if looter.state in ["escorted", "pantry_wait"]:
+			body.action_atlas = looter.hands
+			body.action_phase = (7.0 + fposmod(body.gait_phase * 4.0, 1.0) * 4.0) / 11.0 if not step.is_zero_approx() else 6.0 / 11.0
 	body.animate(delta, step, heading, false, looter.state == "rushing")
 	feedback.position = body.position
-	if looter.attachment.visible:
+	if looter.attachment is Sprite2D and looter.attachment.visible:
 		battle.position_held_prop(body, looter.attachment, looter.swing >= 0.0, 0.38 - float(looter.swing))
 
 func step_knocker(looter: Dictionary, delta: float, seen: bool) -> void:
@@ -589,6 +688,8 @@ func rush(looter: Dictionary, delta: float, distance: float, offset: Vector2) ->
 		looter.kind = "cudgel"
 		looter.attachment.show()
 	var reach := 24.0 if club else 20.0
+	if not club and looter.role != "bedroom" and distance < 23.0 and try_grab(looter):
+		return Vector2.ZERO
 	var clear := trace(body.position, hero.position) == hero.position
 	looter.cooldown = maxf(0.0, float(looter.cooldown) - delta)
 	if looter.swing < 0.0:
@@ -604,7 +705,10 @@ func rush(looter: Dictionary, delta: float, distance: float, offset: Vector2) ->
 	if not looter.landed and looter.swing >= .15:
 		looter.landed = true
 		if clear and distance <= reach + 5.0:
-			receive_hit(club, offset.normalized())
+			if looter.kind == "knife":
+				battle.hurt_player(offset.normalized(), 1, false, floor_decals[floor_number])
+			else:
+				receive_hit(club, offset.normalized())
 	if looter.swing >= .34:
 		looter.swing = -1.0
 		looter.cooldown = 1.15 if club else 1.35
@@ -640,6 +744,25 @@ func stagger_movement(delta: float) -> Vector2:
 
 func resolve_shot(origin: Vector2, direction: Vector2) -> void:
 	shots_inside += 1
+	if floor_number == 1:
+		downstairs_noise += 1
+		if not upstairs_alert:
+			alert_upstairs()
+			notify("You hear movement upstairs.")
+	for looter in looters:
+		if valid(looter):
+			looter.nerve = minf(10.0, float(looter.nerve) + 2.0)
+	if not finishing_shot.is_empty():
+		floor_decals[floor_number].impact(finishing_shot.body.position, direction, .83)
+		battle.shots_hit += 1
+		return
+	if not escape_shot.is_empty():
+		var target := escape_shot
+		target.subdued = true
+		target.subdued_time = 12.0
+		battle.hit_enemy(target, int(target.hp), direction)
+		battle.shots_hit += 1
+		return
 	var stop := trace(origin, origin + direction * Encounter.ACTION_REACH)
 	var closest := origin.distance_to(stop) + .1
 	var target: Dictionary = {}
@@ -664,12 +787,12 @@ func resolve_shot(origin: Vector2, direction: Vector2) -> void:
 		if target.role == "knocker":
 			knock_audio.stop()
 	for looter in looters:
-		if valid(looter) and looter.state == "idle" and looter.role != "club":
+		if valid(looter) and looter.state == "idle" and looter.role not in ["club", "chair"]:
 			alert(looter)
 			plead(looter, "Wait! Don’t shoot!")
 
 func weapon_ready() -> bool:
-	return battle.rounds[battle.slot] > 0 and battle.reload_clock <= 0.0
+	return battle.has_firearm() and battle.rounds[battle.slot] > 0 and battle.reload_clock <= 0.0
 
 func action_target() -> Dictionary:
 	if not indoors() or battle.player_hp <= 0 or stagger_time > 0.0:
@@ -678,7 +801,7 @@ func action_target() -> Dictionary:
 	var best := INF
 	var aim := (get_global_mouse_position() - hero.position).normalized()
 	for looter in looters:
-		if not valid(looter) or not looter.state in ["idle", "pleading", "waiting", "rushing"]:
+		if not valid(looter) or not looter.state in ["idle", "pleading", "waiting", "rushing", "armed", "escorted", "pantry_wait"]:
 			continue
 		var point: Vector2 = looter.body.position
 		var offset := point - hero.position
@@ -690,7 +813,7 @@ func action_target() -> Dictionary:
 	return chosen
 
 func open_actions() -> bool:
-	if dialogue.open or battle.inventory_open():
+	if dialogue.open or battle.inventory_open() or struggle.active():
 		return false
 	wheel_target = action_target()
 	if wheel_target.is_empty():
@@ -700,13 +823,14 @@ func open_actions() -> bool:
 
 func action_scores(looter: Dictionary) -> Array[Dictionary]:
 	var resolve: int = looter.resolve + (1 if looter.state == "rushing" else 0)
-	var willing: bool = looter.state in ["pleading", "waiting"]
+	var willing: bool = looter.state in ["pleading", "waiting", "escorted", "pantry_wait"]
+	var obeys: bool = looter.state in ["waiting", "escorted", "pantry_wait"] or float(looter.nerve) >= 4.0
 	var presence := PRESENCE + (2 if weapon_ready() else 0)
 	var composure := COMPOSURE + (2 if willing else 0) - (1 if shots_inside > 0 else 0)
 	var guile := GUILE + (2 if shots_inside == 0 else 0)
 	return [
 		{"enabled":true, "passed":presence >= resolve, "detail":"Presence  %d / %d" % [presence, resolve]},
-		{"enabled":willing, "passed":willing, "detail":"Send to the front door" if willing else "Needs cooperation"},
+		{"enabled":not pantry_locked, "passed":obeys, "detail":"Pantry · pressure %d/4" % int(looter.nerve) if not pantry_locked else "Pantry is locked"},
 		{"enabled":true, "passed":composure >= resolve, "detail":"Composure  %d / %d" % [composure, resolve]},
 		{"enabled":true, "passed":guile >= resolve, "detail":"Guile  %d / %d" % [guile, resolve]},
 	]
@@ -719,19 +843,26 @@ func choose_action(sector: int) -> void:
 	if not check.enabled:
 		return
 	wheel.dismiss()
-	var phrases := ["Hands where I can see them!", "Front door. Keep your hands up.",
-		"Nobody else has to get hurt.", "The police are already at the front."]
+	var phrases := ["Hands where I can see them!", "Into the pantry. Keep your hands up.",
+		"Nobody else has to get hurt.", "Police are outside. You don’t want them coming in."]
 	spoken.show()
 	spoken.show_caption(phrases[sector], 1.9)
 	if not check.passed:
-		target.feedback.show_caption("Stay back!", 2.4)
-		notify("%s check failed." % Wheel.LABELS[sector])
+		if sector == 1:
+			target.feedback.show_alert("?")
+			target.feedback.show_caption("Do we have to?", 2.4)
+			notify("They hesitate. Build pressure or talk them down.")
+		else:
+			target.feedback.show_caption("Stay back!", 2.4)
+			notify("%s check failed." % Wheel.LABELS[sector])
 		return
 	if sector == 1:
-		target.state = "leaving"
-		target.attachment.hide()
-		target.feedback.show_caption("I’m going.", 2.8)
-		notify("Sent outside through the front door.")
+		settle_looter(target)
+		target.state = "escorted"
+		target.unwatched = 0.0
+		target.secured_at = Vector2(123 + looters.find(target) * 34, 177)
+		target.feedback.show_caption("Okay. I’m going.", 2.8)
+		notify("Stay with them. Lock the pantry once they’re inside.")
 	else:
 		settle_looter(target)
 		var replies := ["Okay. I’ll stay put.", "", "All right. We can wait.", "Police already? I’ll wait."]
@@ -741,6 +872,9 @@ func choose_action(sector: int) -> void:
 		knock_audio.stop()
 
 func settle_looter(looter: Dictionary) -> void:
+	if looter.stolen >= 0:
+		battle.place_confiscated_gun(looter.stolen, looter.body.position, floor_number)
+		looter.stolen = -1
 	looter.state = "waiting"
 	looter.swing = -1.0
 	looter.attachment.hide()
@@ -749,6 +883,241 @@ func settle_looter(looter: Dictionary) -> void:
 
 func house_clear() -> bool:
 	for looter in looters:
-		if not looter.down and not looter.escaped and not looter.state in ["waiting", "leaving"]:
+		if not looter.down and not looter.escaped and not looter.state in ["waiting", "confined"]:
 			return false
 	return true
+
+func draw_pantry_door() -> void:
+	var bounds := PANTRY_GATE
+	draw_rect(bounds, Color("#a08b76"))
+	draw_line(bounds.position + Vector2(0, 3), Vector2(bounds.end.x, bounds.position.y + 3), Color("#584c48"), 2)
+	var width := bounds.size.x * door_span
+	var draw_x := bounds.position.x
+	for i in range(8):
+		var step := width / 8.0
+		var crease := 3.0 if i % 2 == 0 else 7.0
+		draw_line(Vector2(draw_x, bounds.position.y + crease), Vector2(draw_x + step, bounds.position.y + 10.0 - crease),
+			Color("#d4c2ad") if i % 2 == 0 else Color("#554b48"), 2.3, true)
+		draw_x += step
+	if pantry_locked:
+		var lock := bounds.end - Vector2(4, 3)
+		draw_rect(Rect2(lock - Vector2(6, 5), Vector2(8, 9)), Color("#8d6647"))
+		draw_circle(lock, 2.5, GOLD, true, -1.0, true)
+		draw_arc(lock + Vector2(3, 3), 3.6, 0, TAU, 14, GOLD, 1.1, true)
+
+func operate_pantry() -> void:
+	if not pantry_locked:
+		var held := 0
+		for looter in looters:
+			if looter.state == "escorted":
+				notify("Someone is still on the way to the pantry.")
+				return
+			if looter.state == "pantry_wait" and PANTRY.has_point(looter.body.position - VIEW.position):
+				held += 1
+		if held == 0:
+			notify("Command a looter into the pantry first.")
+			return
+		pantry_locked = true
+		for looter in looters:
+			if looter.state == "pantry_wait":
+				looter.state = "confined"
+		notify("Pantry locked · %d secured. The key is in the lock." % held)
+	else:
+		pantry_locked = false
+		for looter in looters:
+			if looter.state == "confined":
+				looter.state = "pantry_wait"
+				looter.unwatched = 0.0
+		notify("Pantry unlocked. Stay close to keep them there.")
+	floor_paths[1] = make_paths(1)
+
+func transfer_looter(looter: Dictionary, destination_floor: int, at: Vector2) -> void:
+	looter.house_floor = destination_floor
+	looter.decals = floor_decals[destination_floor]
+	looter.body.position = VIEW.position + at
+	looter.feedback.position = looter.body.position
+	show_looter(looter)
+
+func step_custody(looter: Dictionary, delta: float, seen: bool, distance: float) -> Vector2:
+	var body: Actor = looter.body
+	var watched := seen and distance < 126.0 and (weapon_ready() or distance < 70.0)
+	if looter.state == "fleeing":
+		var exit := VIEW.position + (STAIR if floor_number == 2 else ENTRY)
+		if body.position.distance_to(exit) <= 12.0:
+			if floor_number == 2:
+				transfer_looter(looter, 1, STAIR + Vector2(-15, 8))
+			else:
+				looter.escaped = true
+				show_looter(looter)
+			return Vector2.ZERO
+		return walk_toward(body, exit, 130.0, delta)
+	if not watched:
+		var before: float = looter.unwatched
+		looter.unwatched += delta
+		if before < .75 and looter.unwatched >= .75:
+			looter.feedback.show_alert("?")
+		if looter.unwatched >= 3.0:
+			looter.state = "fleeing"
+			looter.feedback.show_caption("Go, go!", 1.6)
+		return Vector2.ZERO
+	looter.unwatched = 0.0
+	if looter.nerve < 5.0 and distance < 20.0 and try_grab(looter):
+		return Vector2.ZERO
+	if looter.state == "pantry_wait":
+		return Vector2.ZERO
+	var destination_point := VIEW.position + (STAIR if floor_number == 2 else Vector2(looter.secured_at))
+	if floor_number == 2 and body.position.distance_to(destination_point) <= 12.0:
+		transfer_looter(looter, 1, STAIR + Vector2(-15, 8))
+	elif floor_number == 1 and body.position.distance_to(destination_point) <= 14.0:
+		looter.state = "pantry_wait"
+	else:
+		return walk_toward(body, destination_point, 48.0, delta)
+	return Vector2.ZERO
+
+func advance_unwatched_off_floor(delta: float) -> void:
+	for looter in looters:
+		if looter.house_floor == floor_number or looter.down or looter.escaped:
+			continue
+		if looter.state in ["escorted", "pantry_wait", "fleeing"]:
+			looter.unwatched += delta
+			if looter.unwatched >= 5.0:
+				looter.state = "fleeing"
+				looter.escaped = true
+				show_looter(looter)
+
+func try_grab(looter: Dictionary) -> bool:
+	if grab_guard > 0.0 or battle.player_hp <= 0 or grapplers.size() == 2 or looter in grapplers:
+		return false
+	if trace(looter.body.position, hero.position) != hero.position:
+		return false
+	looter.state = "grabbing"
+	looter.attachment.hide()
+	looter.swing = -1.0
+	grapplers.append(looter)
+	if grapplers.size() == 1:
+		struggle.start()
+		for candidate in looters:
+			if candidate != looter and valid(candidate) and candidate.state in ["pleading", "escorted", "rushing"] \
+					and candidate.role not in ["club", "bedroom"] and candidate.body.position.distance_to(hero.position) <= 158.0:
+				candidate.state = "rushing"
+	else:
+		struggle.reinforce()
+	return true
+
+func release_grapple() -> void:
+	for looter in grapplers:
+		if not looter.down:
+			looter.state = "reeling"
+			looter.cooldown = 1.1
+	grapplers.clear()
+	grab_guard = 1.65
+
+func win_struggle() -> void:
+	if grapplers.is_empty():
+		return
+	var holder := grapplers[0]
+	release_grapple()
+	if weapon_ready():
+		escape_shot = holder
+		battle.cooldown = 0.0
+		hero.gesture_time = 0.0
+		battle.fire_player(holder.body.position, self)
+		escape_shot = {}
+		notify("Broke free · looter subdued.")
+	else:
+		notify("Broke free.")
+
+func lose_struggle() -> void:
+	var thief: Dictionary = grapplers[1] if grapplers.size() == 2 else {}
+	release_grapple()
+	if not thief.is_empty():
+		var weapon := battle.confiscate_firearm()
+		if weapon >= 0:
+			thief.stolen = weapon
+			thief.state = "armed"
+			thief.cooldown = 1.1
+			var visual := WeaponVisual.new()
+			visual.configure(thief.body, false)
+			visual.choose_slot(weapon)
+			visual.z_index = 4
+			thief.attachment.queue_free()
+			thief.body.add_child(visual)
+			thief.attachment = visual
+			notify("Sidearm taken. Recover it from the looter.")
+			return
+	battle.player_invincible = 0.0
+	battle.hurt_player(Vector2.ZERO, 2 if not thief.is_empty() else 1, true)
+	if battle.player_hp > 0:
+		notify("Hold your ground. They can grab again.")
+
+func step_armed(looter: Dictionary, delta: float, seen: bool) -> void:
+	looter.cooldown = maxf(0.0, float(looter.cooldown) - delta)
+	if not seen or looter.cooldown > 0.0:
+		return
+	var weapon: int = looter.stolen
+	if battle.rounds[weapon] <= 0:
+		looter.state = "rushing"
+		looter.attachment.hide()
+		return
+	var direction: Vector2 = looter.body.position.direction_to(hero.position)
+	battle.rounds[weapon] -= 1
+	looter.cooldown = 1.12
+	floor_decals[floor_number].eject(looter.attachment.burst(direction))
+	battle.audio.play_cue(["beretta_84fs_shot", "cz75_shot", "akm_shot"][weapon])
+	battle.hurt_player(direction, 1, false, floor_decals[floor_number])
+
+func finish_subdued(aim: Vector2) -> bool:
+	if not indoors() or battle.cooldown > 0.0 or hero.gesture_time > 0.0:
+		return false
+	for looter in looters:
+		if not looter.get("subdued", false) or looter.house_floor != floor_number:
+			continue
+		var point: Vector2 = looter.body.position
+		if hero.position.distance_to(point) > 34.0 or aim.distance_to(point) > 25.0 or trace(hero.position, point) != point:
+			continue
+		if not weapon_ready() and (not battle.offhand_drawn or battle.inventory.item_for_slot("Offhand") not in ["knife", "stiletto"]):
+			return false
+		looter.subdued = false
+		if weapon_ready():
+			finishing_shot = looter
+			battle.fire_player(point, self)
+			finishing_shot = {}
+		else:
+			battle.swipe(self, looter)
+			floor_decals[floor_number].impact(point, hero.position.direction_to(point), .64)
+		notify("Looter finished.")
+		return true
+	return false
+
+func alert_upstairs() -> void:
+	upstairs_alert = true
+	var landing := looters[4]
+	if not landing.down and landing.state == "idle":
+		landing.role = "chair"
+		landing.body.position = VIEW.position + CHAIR_AT
+		landing.feedback.position = landing.body.position
+		knock_audio.stop()
+
+func step_chair(delta: float) -> void:
+	if floor_number == 2 and not flying_chair.is_empty():
+		flying_chair.age = minf(.55, float(flying_chair.age) + delta)
+		if flying_chair.age >= .55:
+			var contact: Vector2 = flying_chair.end
+			flying_chair = {}
+			if hero.position.distance_to(contact) <= 24.0 and battle.player_hp > 0:
+				if hero.crouched:
+					notify("Saafiya ducked the chair.")
+					return
+				receive_hit(false, Vector2(1, .6).normalized())
+				if battle.player_hp > 0 and contact.distance_to(VIEW.position + STAIR) <= 48.0:
+					change_floor(1, STAIR + Vector2(-16, 15))
+					chair_follow = .75
+	if floor_number == 1 and chair_follow >= 0.0:
+		chair_follow -= delta
+		if chair_follow <= 0.0:
+			chair_follow = -1.0
+			for i in [4, 7]:
+				var looter := looters[i]
+				if looter.house_floor == 2 and not looter.down and looter.state in ["idle", "rushing"]:
+					transfer_looter(looter, 1, STAIR + Vector2(-4 - (i - 4) * 5, -7))
+					looter.state = "rushing"

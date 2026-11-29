@@ -151,6 +151,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_4: encounter.equip_quick(3)
 		KEY_I: encounter.toggle_inventory()
 		KEY_X: encounter.swipe()
+		KEY_H: encounter.toggle_holster()
 		KEY_F:
 			var mode := DisplayServer.window_get_mode()
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -163,8 +164,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				continue_story()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
-		encounter.fire_player()
+	if event is InputEventMouseButton and event.pressed:
+		encounter.handle_mouse(event.button_index, get_global_mouse_position())
 
 func _physics_process(delta: float) -> void:
 	elapsed+=delta
@@ -310,6 +311,8 @@ func run_taxi_smoke() -> void:
 	assert(first.hp == 2 and encounter.player_hp == health_before and encounter.looter_takedowns == 3)
 	assert(encounter.shots.is_empty())
 	player.position = first_body.position + Vector2(24, 0)
+	assert(encounter.inventory.stow("stiletto"))
+	assert(encounter.inventory.equip_item("bag", encounter.inventory.bag.find("stiletto"), "Offhand"))
 	assert(encounter.swipe() and first.down)
 	assert(player.action_atlas == Encounter.HERO_SWIPE)
 	assert(encounter.looter_takedowns == 3)

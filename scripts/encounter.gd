@@ -92,6 +92,11 @@ var elapsed := 0.0
 var finished := false
 var street_suspended := false
 var active_house_floor := 0
+var offhand_drawn := false
+var torch_lit := false
+var holstered := false
+var missing_guns: Array[int] = []
+var knocked_out := false
 var smoke_test := false
 var level_id := "feeder"
 var ornate_hud
@@ -363,7 +368,7 @@ func update_hud() -> void:
 	if finished:
 		message = "ROUTE COMPLETE\nEsc to restart"
 	elif player_hp <= 0 and avatar.defeat_elapsed >= Actor.DEFEAT_DURATION:
-		message = "SAAFIYA DOWN\nPress R to restart"
+		message = ("SAAFIYA KNOCKED OUT" if knocked_out else "SAAFIYA DOWN") + "\nPress R to restart"
 	ornate_hud.show_encounter_notice(message)
 
 func set_phase(next: int) -> void:
@@ -379,9 +384,12 @@ func set_phase(next: int) -> void:
 	update_hud()
 
 func equip(number: int) -> void:
-	if player_hp <= 0 or number < 0 or number >= KIT.size() or not unlocked[number]:
+	if player_hp <= 0 or number < 0 or number >= KIT.size() or not unlocked[number] or number in missing_guns:
 		return
 	slot = number
+	holstered = false
+	if slot == 2:
+		offhand_drawn = false
 	if is_instance_valid(held_visual):
 		held_visual.choose_slot(slot)
 	reload_clock = 0.0
@@ -413,7 +421,7 @@ func refill() -> void:
 	if player_hp <= 0:
 		restart_stage()
 		return
-	if reload_clock > 0.0 or spares[slot] <= 0 or rounds[slot] >= int(KIT[slot]["size"]):
+	if not has_firearm() or reload_clock > 0.0 or spares[slot] <= 0 or rounds[slot] >= int(KIT[slot]["size"]):
 		return
 	var cue := "akm_reload" if slot == 2 else ("beretta_reload" if slot == 0 else "cz75_reload")
 	# Stay in the reload state while this project's replacement clip plays.
@@ -428,7 +436,7 @@ func restart_stage() -> void:
 	get_tree().reload_current_scene()
 
 func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> void:
-	if finished or player_hp <= 0 or cooldown > 0.0 or reload_clock > 0.0 or inventory_open() or avatar.gesture_time > 0.0:
+	if not has_firearm() or finished or player_hp <= 0 or cooldown > 0.0 or reload_clock > 0.0 or inventory_open() or avatar.gesture_time > 0.0:
 		return
 	if rounds[slot] <= 0:
 		audio.play_cue("reset")
@@ -440,6 +448,9 @@ func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> vo
 	var heading := (aim - avatar.position).normalized()
 	if heading.length_squared() < 0.01:
 		heading=Vector2.RIGHT
+	if offhand_drawn and slot != 2 and not inventory.item_for_slot("Offhand").is_empty():
+		heading = heading.rotated(rng.randf_range(-.10, .10))
+		aim = avatar.position + heading * avatar.position.distance_to(aim)
 	var decals := stage_decals
 	if room == null:
 		resolve_player_action(avatar.position, heading, aim)
@@ -452,19 +463,26 @@ func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> vo
 		on_gunfire(avatar.position)
 	update_hud()
 
-func swipe() -> bool:
-	if street_suspended or finished or player_hp <= 0 or cooldown > 0.0 or reload_clock > 0.0 or inventory_open():
+func swipe(room: Node2D = null, subdued: Dictionary = {}) -> bool:
+	if (street_suspended and room == null) or finished or player_hp <= 0 or cooldown > 0.0 or reload_clock > 0.0 or inventory_open():
 		return false
-	if inventory.item_for_slot("Knife").is_empty() or avatar.gesture_time > 0.0:
+	if not inventory.item_for_slot("Offhand") in ["knife", "stiletto"] or avatar.gesture_time > 0.0:
 		return false
 	var target: Dictionary = {}
 	var reach := KNIFE_RADIUS
-	for candidate in actors:
+	var candidates: Array[Dictionary] = room.looters if room != null else actors
+	for candidate in candidates:
+		if not subdued.is_empty():
+			target = subdued
+			break
 		if candidate.down or candidate.escaped:
+			continue
+		if room != null and not room.valid(candidate):
 			continue
 		var point: Vector2 = candidate.body.position
 		var distance := avatar.position.distance_to(point)
-		if distance < reach and stage_trace(avatar.position, point) == point:
+		var contact: Vector2 = room.trace(avatar.position, point) if room != null else stage_trace(avatar.position, point)
+		if distance < reach and contact == point:
 			target = candidate
 			reach = distance
 	var heading := float(avatar.facing)
@@ -476,6 +494,70 @@ func swipe() -> bool:
 	avatar.play_gesture(HERO_SWIPE, .42, heading)
 	cooldown = .55
 	return true
+
+func has_firearm() -> bool:
+	return not holstered and unlocked[slot] and not slot in missing_guns
+
+func confiscate_firearm() -> int:
+	if not has_firearm():
+		return -1
+	missing_guns.append(slot)
+	holstered = true
+	reload_clock = 0.0
+	return slot
+
+func place_confiscated_gun(weapon: int, point: Vector2, floor_id: int) -> void:
+	var entries: Array[Dictionary] = [{"item":InventoryModel.WEAPONS[weapon],
+		"label":"Recover " + KIT[weapon].name, "recovery":weapon}]
+	loot.append({"point":point, "items":entries, "house_floor":floor_id})
+
+func handle_mouse(button: int, aim: Vector2, room: Node2D = null) -> void:
+	if player_hp <= 0 or inventory_open():
+		return
+	var accessory_item := inventory.item_for_slot("Offhand")
+	match button:
+		MOUSE_BUTTON_MIDDLE:
+			if not accessory_item.is_empty():
+				offhand_drawn = not offhand_drawn
+				if offhand_drawn and slot == 2:
+					holstered = true
+				if not offhand_drawn:
+					torch_lit = false
+		MOUSE_BUTTON_RIGHT:
+			if room != null and room.finish_subdued(aim):
+				return
+			if offhand_drawn:
+				if accessory_item == "torch":
+					torch_lit = not torch_lit
+				else:
+					swipe(room)
+		MOUSE_BUTTON_LEFT:
+			if has_firearm():
+				fire_player(aim, room)
+			elif offhand_drawn:
+				swipe(room)
+
+func toggle_holster() -> void:
+	if player_hp > 0 and not inventory_open() and slot not in missing_guns:
+		holstered = not holstered
+		if holstered:
+			reload_clock = 0.0
+		elif slot == 2:
+			offhand_drawn = false
+
+func show_cabin() -> void:
+	var entries: Array[Dictionary] = []
+	for item in inventory.cabin:
+		entries.append({"item":item, "label":InventoryModel.ITEM_NAMES[item]})
+	inventory_ui.show_loot(entries, take_cabin, "MUSTANG CABIN")
+
+func take_cabin(entry: Dictionary) -> String:
+	if entry.item not in inventory.cabin or not inventory.stow(entry.item):
+		return ""
+	inventory.cabin.erase(entry.item)
+	inventory_ui.contents.erase(entry)
+	audio.play_cue("pickup")
+	return "bag"
 
 func resolve_player_action(origin: Vector2, direction: Vector2, aim: Vector2 = Vector2.INF) -> void:
 	# Immediate fictional arcade collision: no tracer or projectile rendering.
@@ -601,16 +683,21 @@ func take_loot(entry: Dictionary, pile: Dictionary) -> String:
 		"cash":
 			inventory.add_cash(entry.amount)
 			destination = "wallet"
-		"pistol", "rifle":
-			var index_slot := 1 if entry.item == "pistol" else 2
-			if not unlocked[index_slot]:
-				unlocked[index_slot] = true
-				rounds[index_slot] = int(KIT[index_slot]["size"])
-				inventory.equipment["Backup" if index_slot == 1 else "Primary"] = KIT[index_slot]["name"]
-				inventory.unlock_quick(index_slot)
+		"beretta", "pistol", "rifle":
+			if entry.has("recovery"):
+				missing_guns.erase(int(entry.recovery))
+				equip(int(entry.recovery))
 				destination = "equipment"
-			elif not inventory.stow(entry.item):
-				return ""
+			else:
+				var index_slot := InventoryModel.WEAPONS.find(entry.item)
+				if not unlocked[index_slot]:
+					unlocked[index_slot] = true
+					rounds[index_slot] = int(KIT[index_slot]["size"])
+					inventory.equipment[["Sidearm", "Backup", "Primary"][index_slot]] = KIT[index_slot]["name"]
+					inventory.unlock_quick(index_slot)
+					destination = "equipment"
+				elif not inventory.stow(entry.item):
+					return ""
 		_:
 			if not inventory.stow(entry.item):
 				return ""
@@ -664,7 +751,12 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 			items.append({"item":"cash", "label":"Wallet · R%d" % notes, "amount":notes})
 		if not items.is_empty():
 			loot.append({"point":target["body"].position, "items":items, "house_floor":target.get("house_floor", 0)})
-		if bool(target.get("male_voice",false)):
+		if int(target.get("stolen", -1)) >= 0:
+			place_confiscated_gun(int(target.stolen), target.body.position, int(target.house_floor))
+			target.stolen = -1
+		if target.get("subdued", false):
+			audio.play_cue("reaction")
+		elif bool(target.get("male_voice",false)):
 			var id := "male_looter_death_1" if male_death_take%2==0 else "male_looter_death_2"
 			male_death_take+=1
 			audio.play_cue(id)
@@ -675,21 +767,23 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 		audio.play_cue("reaction")
 	update_hud()
 
-func hurt_player(direction: Vector2 = Vector2.ZERO, damage: int = 1, nonlethal: bool = false) -> bool:
+func hurt_player(direction: Vector2 = Vector2.ZERO, damage: int = 1, nonlethal: bool = false, room_decals: GroundDecals = null) -> bool:
 	if player_invincible > 0.0 or player_hp <= 0:
 		return false
 	player_hp = maxi(0, player_hp - damage)
 	player_invincible = 0.82
+	var decals := room_decals if room_decals != null else stage_decals
 	if not nonlethal:
-		stage_decals.impact(avatar.global_position, direction, 0.78)
+		decals.impact(avatar.global_position, direction, 0.78)
 	audio.play_cue("reaction")
 	if player_hp <= 0:
+		knocked_out = nonlethal
 		avatar.start_defeat()
 		avatar.modulate = Color.WHITE
 		held_visual.hide()
 		inventory_ui.close_inventory()
 		if not nonlethal:
-			stage_decals.pool(avatar.global_position, float(avatar.facing), 0.18, 0.87)
+			decals.pool(avatar.global_position, float(avatar.facing), 0.18, 0.87)
 	update_hud()
 	return true
 
@@ -884,6 +978,14 @@ func step_shots(delta: float) -> void:
 		if float(motes[i]["life"])<=0:
 			motes.remove_at(i)
 func _physics_process(delta: float) -> void:
+	if player_hp > 0:
+		var item := inventory.item_for_slot("Offhand")
+		if item.is_empty():
+			offhand_drawn = false
+		avatar.accessory = item if offhand_drawn else ""
+		avatar.accessory_main = not has_firearm()
+		avatar.accessory_lit = offhand_drawn and item == "torch" and torch_lit
+		held_visual.visible = has_firearm()
 	if not street_suspended:
 		for item in bystanders:
 			if bool(item["escaped"]):

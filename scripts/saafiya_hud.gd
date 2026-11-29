@@ -21,6 +21,11 @@ const EQUIPPED_NAMEPLATES := [
 	preload("res://assets/ui/nameplates/cz75_p07.png"),
 	preload("res://assets/ui/nameplates/norinco_akm.png"),
 ]
+const ACCESSORY_ART := {
+	"stiletto": preload("res://assets/ui/inventory/stiletto.png"),
+	"knife": preload("res://assets/ui/icons/fairbairn_sykes.png"),
+	"torch": preload("res://assets/ui/inventory/torch.png"),
+}
 const SOURCE_SIZE := Vector2(2048, 1152)
 const STORY_RECT := Rect2(874, 24, 794, 135)
 const SUBTITLE_RECT := Rect2(331, 949, 1182, 115)
@@ -52,6 +57,9 @@ var previous_equipped := -99
 var previous_health := -1.0
 var previous_reload := false
 var previous_unlocks := []
+var previous_missing := []
+var previous_firearm := true
+var previous_accessory := ""
 var last_counts := Vector2i(-100,-100)
 
 func configure(hero: Node2D, chapter_world: Node2D, battle: Node2D, chapter_id: String) -> void:
@@ -213,28 +221,39 @@ func _refresh_data() -> void:
 		return
 	set_vitality(float(encounter.player_hp))
 	var choice: int = encounter.slot
+	var firearm: bool = encounter.has_firearm()
+	var accessory: String = avatar.accessory
 	var counts := Vector2i(int(encounter.rounds[choice]), int(encounter.spares[choice]))
 	var reload_now: bool = encounter.reload_clock > 0.0
-	if choice != previous_equipped or counts != last_counts or reload_now != previous_reload:
+	if choice != previous_equipped or counts != last_counts or reload_now != previous_reload or firearm != previous_firearm:
 		last_counts = counts
 		previous_reload = reload_now
-		ammo_display.set_values(counts.x, counts.y, reload_now, true)
-	if choice != previous_equipped or encounter.unlocked != previous_unlocks or encounter.inventory.quick_slots != previous_quick:
+		ammo_display.set_values(counts.x, counts.y, reload_now, firearm)
+	if choice != previous_equipped or firearm != previous_firearm or accessory != previous_accessory \
+			or encounter.unlocked != previous_unlocks or encounter.inventory.quick_slots != previous_quick \
+			or encounter.missing_guns != previous_missing:
 		previous_equipped = choice
 		previous_unlocks = encounter.unlocked.duplicate()
 		previous_quick = encounter.inventory.quick_slots.duplicate()
-		weapon_nameplate.texture = EQUIPPED_NAMEPLATES[choice]
+		previous_missing = encounter.missing_guns.duplicate()
+		previous_firearm = firearm
+		previous_accessory = accessory
+		weapon_nameplate.texture = EQUIPPED_NAMEPLATES[choice] if firearm else ACCESSORY_ART.get(accessory)
 		_update_quick_slots()
 
 func _update_quick_slots() -> void:
 	for i in range(slot_buttons.size()):
 		var equipment_slot: int = encounter.inventory.quick_slots[i]
 		var b := slot_buttons[i]
-		var available: bool = equipment_slot >= 0 and bool(encounter.unlocked[equipment_slot])
-		b.texture_normal = QUICK_ART[equipment_slot] if available else null
-		b.disabled = not available
-		b.tooltip_text = "%d · %s" % [i + 1, encounter.KIT[equipment_slot].name if available else "Empty"]
-		b.modulate = Color("#ffd1bc") if available and equipment_slot == int(encounter.slot) else Color.WHITE
+		var assigned: bool = equipment_slot >= 0 and bool(encounter.unlocked[equipment_slot])
+		var missing: bool = equipment_slot in encounter.missing_guns
+		b.texture_normal = QUICK_ART[equipment_slot] if assigned else null
+		b.disabled = not assigned or missing
+		var name_value: String = encounter.KIT[equipment_slot].name if assigned else "Empty"
+		b.tooltip_text = "%d · %s%s" % [i + 1, name_value, " · Missing" if missing else ""]
+		b.modulate = Color("#928489") if missing else Color.WHITE
+		if assigned and encounter.has_firearm() and equipment_slot == int(encounter.slot):
+			b.modulate = Color("#ffd1bc")
 
 func _on_quick_pressed(direction: int) -> void:
 	encounter.equip_quick(direction)

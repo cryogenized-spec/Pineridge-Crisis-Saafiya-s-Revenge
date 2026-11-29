@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-const LABELS := ["Intimidate", "Order out", "Diplomacy", "Bluff"]
+const LABELS := ["Intimidate", "Command", "Diplomacy", "Bluff"]
 const DIRECTIONS := [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
 const BLUE := Color("#8cd7f0")
 const PAPER := Color("#eef4f3")
