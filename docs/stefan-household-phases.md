@@ -4,22 +4,22 @@ Status: approved MagicPath room zoning, existing first-pass dialogue prototype. 
 
 ## Phase 0 — establish baseline (complete for prior commit)
 - Existing property SOUTH_LOTS[2], carport, yard dog state, locked-front discovery, rear distress bubble, dialogue navigation, family outcomes, optional meal recovery, and root-metadata outcome record.
-- Godot validation passed for commit 385f6f622a0587173916d6a8580dafec521c16db (run 46319428058). Changes after that commit require fresh validation.
+- Godot validation passed for commit 3b0379e5e89a5d51177c301d70b2275b2c5a1b81 (run 46354554598), including the earlier shared marker work. Changes after that commit require fresh validation.
 - Approved MagicPath project 477913178622267392 defines the room inventory, not precise room geometry.
 - Existing interfaces: house_action_wheel.gd (blue contextual hint, four action sectors); character_feedback.gd (question/exclamation indicators, captions); house_dialogue.gd (portrait dialogue); house_struggle.gd (arcade input meter); jacobs_house.gd (existing house transition, collision and generic NPC systems); chapter_state.gd (chapter data).
 
 ## Phase 1 — street discovery and contact
 Player sequence: approach property, notice deceased dog and debris, investigate locked gate, hear distressed voice, discover rear interaction, speak with blonde daughter. Accept, decline, or revisit the conversation. Ivan is a separate mobile son, not the injured brother.
 - Reuse the blue contextual hint and existing target arc; no second interaction UI. Preserve normal street controls and Jacobs.
-- Current prototype has the speech bubble and dialogue; shared marker/hint refactor is committed, pending CI.
-- Remaining: actual visible daughter sprite, animation, portrait, permission-dependent gate/door state, rear voice localized to the fictional scene, dialogue choices and persistence.
+- Current implementation has the speech bubble, shared marker/hint, temporary visible civilian actor with existing alert feedback, separate daughter trust, revisit behavior, and permission-dependent opening of the existing front gate.
+- Remaining: final daughter sprite and animation, authored portrait (loader path is ready), localized voice recording, and final physical interior entry. Rear conversation grants permission to use the existing front gate; no new rear gate geometry was added. Trust is retained during the current visit and in the recorded outcome; full checkpoint restore remains a later task.
 - Verify: ordinary passers-by are unaffected; marker appears only when available, disappears when leaving range or opening a modal, and does not interfere with Jacobs. Leaving and returning does not reset trust or duplicate events.
 
 ## Phase 2 — walkable domestic environment and event clock
 Player sequence: family grants entry, explore a modest two-storey home and transition between floors.
 - Implement approved domestic room groups, existing house transition convention, furniture art, ordinary navigation, collision and exits. Keep architectural geometry independent of antagonist behavior.
 - Replace dialogue-only floor selection with physical navigation. Distinguish property access from interior floor state.
-- Add one authoritative simulation clock with named events and per-event state. World simulation continues while the player is elsewhere in the active chapter; real pause/loading stops simulation. Use existing modal conventions and explicitly test dialogue behavior. Never advance the clock twice via a floor transition.
+- Clock foundation implemented in `scripts/mission_event_clock.gd`: named, one-shot, cancellable events, snapshot/restore API and a single advance source. The rescue uses existing provisional status deadlines. Simulation advances elsewhere in the active chapter after discovery; modal dialogue, inventory and action wheel pause it, as does real pause. Floor selection no longer injects extra time. Actual walkable floor geometry and scene-object event bindings are still outstanding.
 - Timed event consequences update the actual simulated object state and presentation, not just a line of dialogue. Door state, visual appearance and collision agree; completed or canceled events do not fire later. Provide deterministic test hooks.
 - Current 180s and 240s values are prototype placeholders, not approved balance. No visible countdown; use narrative and audiovisual feedback.
 - Verify: transitions preserve player inventory/health, do not duplicate entities, and remain valid after returning to the street. Door/object state changes are visible and consistent across floors.
@@ -54,6 +54,6 @@ Player sequence: find Stefan, account for family members, conclude rescue, accep
 
 ## Open balancing decisions
 - When the incident starts: discovery currently starts the clock; consider whether a chapter-level clock is needed for unseen events.
-- Whether ordinary dialogue pauses or advances the simulation; use a consistent rule and clear feedback.
+- Ordinary dialogue, inventory and the action wheel currently pause the rescue clock to match existing modal conventions. This is a provisional implementation choice, open to balancing review.
 - Exact time budgets, intermediate consequences, medical costs, art dimensions and cutscene duration.
 - Phase order follows player experience; foundational clock and physical environment are built before dependent narrative events.
