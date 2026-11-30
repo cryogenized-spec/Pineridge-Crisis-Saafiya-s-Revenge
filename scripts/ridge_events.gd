@@ -123,7 +123,7 @@ func _process(delta: float) -> void:
 		spray_line.time -= delta
 		if spray_line.time <= 0.0:
 			spray_line = {}
-	if level.jacobs.indoors():
+	if level.jacobs.indoors() or rescue.indoors():
 		queue_redraw()
 		return
 	for dog in dogs:
