@@ -395,7 +395,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if not highlighted.is_empty() and valid(highlighted):
 		var at: Vector2 = highlighted.body.position + Vector2(0, 13)
-		draw_arc(at, 11.0, .15, PI - .15, 18, Color("#8cd7f0"), 1.5, true)
+		Feedback.draw_action_marker(self, at)
 	if stagger_time > 0.0:
 		draw_stagger_stars()
 	if not flying_chair.is_empty():
