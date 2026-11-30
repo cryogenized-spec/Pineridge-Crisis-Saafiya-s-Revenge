@@ -128,8 +128,8 @@ func objective() -> String:
 		return ""
 	if nearby_front():
 		return "Family has granted access." if access_granted else "Locked property — something has happened here."
-	if nearby_rear():
-		return "SPACE  ·  " + ("Investigate the cries" if stage in ["undiscovered", "discovered"] else "Continue household rescue")
+	if nearby_rear() and not access_granted:
+		return "SPACE  ·  " + ("Investigate the cries" if stage in ["undiscovered", "discovered"] else "Speak to the resident")
 	return ""
 
 func interact() -> bool:
