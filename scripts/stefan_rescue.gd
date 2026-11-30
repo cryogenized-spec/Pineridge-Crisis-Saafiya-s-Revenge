@@ -156,7 +156,7 @@ func tick(delta: float) -> void:
 	discovery_hint = not other_house and not indoors() and not completed and not access_granted and nearby_rear() and battle.world_interaction_allowed() and not modal
 	update_residents(delta)
 	if not other_house:
-		district.level.jacobs.wheel.show_hint(discovery_hint or (indoors() and not resident_target.is_empty() and not modal), "SPACE  ·  TALK")
+		district.level.jacobs.wheel.show_hint(discovery_hint or (indoors() and not resident_target.is_empty() and not modal and battle.world_interaction_allowed()), "SPACE  ·  TALK")
 	var show_daughter := started and not completed and not other_house and not indoors() and not access_granted and hero.position.distance_to(REAR) < 95.0
 	if show_daughter and not daughter.visible:
 		daughter_feedback.show_alert("!")
@@ -214,6 +214,15 @@ func interact() -> bool:
 	queue_redraw()
 	district.level.jacobs.wheel.show_hint(false)
 	show_current()
+	return true
+
+func talk_nearby() -> bool:
+	if not indoors() or district.dialogue.open or battle.inventory_open() or meal_open():
+		return false
+	update_residents(0.0)
+	if resident_target.is_empty():
+		return false
+	talk_resident(resident_target)
 	return true
 
 func talk_resident(id: String) -> void:
@@ -457,7 +466,7 @@ func abandon_on_exit() -> void:
 
 func _draw() -> void:
 	if indoors():
-		if not resident_target.is_empty() and not district.dialogue.open and not battle.inventory_open() and not meal_open():
+		if not resident_target.is_empty() and not district.dialogue.open and not battle.inventory_open() and not meal_open() and battle.world_interaction_allowed():
 			Feedback.draw_action_marker(self, family[resident_target].actor.position + Vector2(0, 13))
 		return
 	if completed or access_granted or not is_instance_valid(hero) or district.level.jacobs.indoors() or indoors():
