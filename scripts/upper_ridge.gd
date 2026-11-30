@@ -213,7 +213,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if not action_held:
 		if event is InputEventKey and event.keycode == KEY_SPACE and event.pressed and not event.echo \
-				and is_instance_valid(district) and not jacobs.indoors() and not district.dialogue.open \
+				and is_instance_valid(district) and not jacobs.indoors() and not jacobs.dialogue.open and not district.dialogue.open \
 				and encounter.world_interaction_allowed() and district.rescue.nearby_rear() and district.rescue.interact():
 			get_viewport().set_input_as_handled()
 			return
