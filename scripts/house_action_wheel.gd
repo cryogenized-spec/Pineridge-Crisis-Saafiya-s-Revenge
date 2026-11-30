@@ -12,6 +12,7 @@ class Face extends Control:
 var face: Face
 var open := false
 var available := false
+var hint_text := "HOLD SPACE  ·  ACTION"
 var scores: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -23,9 +24,10 @@ func _ready() -> void:
 	face.hide()
 	set_process(false)
 
-func show_hint(value: bool) -> void:
-	if value != available:
+func show_hint(value: bool, label: String = "HOLD SPACE  ·  ACTION") -> void:
+	if value != available or hint_text != label:
 		available = value
+		hint_text = label
 		face.visible = available or open
 		face.queue_redraw()
 
@@ -59,7 +61,7 @@ func paint(canvas: Control) -> void:
 		var hint := Rect2(center.x - 75, canvas.size.y - 133, 150, 30)
 		canvas.draw_rect(hint, Color("#102532ed"))
 		canvas.draw_rect(hint, BLUE, false, 1.0)
-		write_centered(hint.get_center() + Vector2(0, 4), "HOLD SPACE  ·  ACTION", 11, BLUE)
+		write_centered(hint.get_center() + Vector2(0, 4), hint_text, 11, BLUE)
 		return
 	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color("#10131a84"))
 	var hovered := selected_sector(canvas.get_local_mouse_position())
