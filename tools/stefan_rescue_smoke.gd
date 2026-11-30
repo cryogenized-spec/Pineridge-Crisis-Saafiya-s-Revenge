@@ -22,7 +22,10 @@ func run() -> void:
 	assert(mission.started and mission.stage == "discovered")
 	assert(mission.interact() and not level.district.dialogue.open)
 	level.player.position = Rescue.REAR
+	mission.tick(0.1)
+	assert(level.jacobs.wheel.available and level.jacobs.wheel.hint_text == "SPACE  ·  TALK")
 	assert(mission.interact() and level.district.dialogue.open)
+	assert(not level.jacobs.wheel.available)
 	mission.accept_contact()
 	mission.start_rescue()
 	level.encounter.player_hp = 1
