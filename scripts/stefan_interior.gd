@@ -80,7 +80,8 @@ func blocked(point: Vector2, radius: float = 7.0) -> bool:
 		if footprint.grow(radius).has_point(local):
 			return true
 	for wall in partitions():
-		if Rect2(wall).grow(radius).has_point(local):
+		var partition: Rect2 = wall
+		if partition.grow(radius).has_point(local):
 			return true
 	if floor_number == 2 and room_door_state == "closed" and ROOM_DOOR.grow(radius).has_point(local):
 		return true
