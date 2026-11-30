@@ -1,5 +1,7 @@
 extends Node2D
 ## Optional narrative rescue. Keeps its state independent from the Jacobs encounter.
+const Clock := preload("res://scripts/mission_event_clock.gd")
+const Actor := preload("res://scripts/actor.gd")
 const Feedback := preload("res://scripts/character_feedback.gd")
 const World = preload("res://scripts/upper_ridge_world.gd")
 const LOT_INDEX := 2
@@ -14,19 +16,27 @@ const DINING_ART := preload("res://assets/ui/stefan_house/dining.svg")
 const KITCHEN_ART := preload("res://assets/ui/stefan_house/kitchen.svg")
 const BEDROOM_ART := preload("res://assets/ui/stefan_house/bedroom.svg")
 const BATHROOM_ART := preload("res://assets/ui/stefan_house/bathroom.svg")
+const DAUGHTER_PORTRAIT := "res://assets/characters/stefan_household/portraits/stefan_daughter_portrait_neutral.png"
 const MEAL_ART := "res://assets/ui/stefan_house/a_moment_in_the_sun.png"
 
 var district: Node2D
 var hero: Node2D
 var battle: Node2D
 var started := false
-var elapsed := 0.0
+var clock := Clock.new()
+var elapsed: float:
+	get:
+		return clock.elapsed
 var stage := "undiscovered"
 var frida := "waiting"
 var brother := "waiting"
 var stefan := "waiting"
 var bones := "unresolved"
 var ivan_trust := 0
+var daughter_trust := 0
+var access_granted := false
+var daughter: Actor
+var daughter_feedback: Node2D
 var cpf_morale := 0
 var rewarded := false
 var meal_minutes := 0
@@ -41,25 +51,54 @@ func configure(owner_node: Node2D, player_node: Node2D, encounter_node: Node2D) 
 	battle = encounter_node
 	z_index = 6
 
+func _ready() -> void:
+	clock.expired.connect(on_event_expired)
+	daughter = Actor.new()
+	daughter.hair = Color("#d6b778")
+	daughter.skin = Color("#edc4a7")
+	daughter.jacket = Color("#a8b5ae")
+	daughter.position = REAR + Vector2(0, -33)
+	add_child(daughter)
+	daughter_feedback = Feedback.new()
+	daughter.add_child(daughter_feedback)
+	daughter.hide()
+
+func discover() -> void:
+	if started:
+		return
+	started = true
+	stage = "discovered"
+	clock.schedule("frida_status", FRIDA_LIMIT)
+	clock.schedule("brother_status", BROTHER_LIMIT)
+
+func on_event_expired(event_id: String) -> void:
+	match event_id:
+		"frida_status":
+			if frida == "waiting":
+				frida = "critical"
+		"brother_status":
+			if brother == "waiting":
+				brother = "critical"
+
 func tick(delta: float) -> void:
 	queue_redraw()
-	if district.level.jacobs.indoors():
-		discovery_hint = false
-		return
-	discovery_hint = not completed and nearby_rear() and battle.world_interaction_allowed() and not battle.inventory_open() and not district.dialogue.open and not meal_open()
-	district.level.jacobs.wheel.show_hint(discovery_hint, "SPACE  ·  TALK")
-	if completed or battle.player_hp <= 0:
-		return
-	if not started and (hero.position.distance_to(FRONT) < 100.0 or hero.position.distance_to(REAR) < 90.0):
-		started = true
-		stage = "discovered"
-	if started:
-		elapsed += delta
-		if frida == "waiting" and elapsed >= FRIDA_LIMIT:
-			frida = "critical"
-		if brother == "waiting" and elapsed >= BROTHER_LIMIT:
-			brother = "critical"
-	queue_redraw()
+	var other_house: bool = district.level.jacobs.indoors()
+	var modal: bool = district.dialogue.open or district.level.jacobs.dialogue.open or battle.inventory_open() or meal_open() or district.level.jacobs.wheel.open
+	if not completed and battle.player_hp > 0:
+		if not started and not other_house and (hero.position.distance_to(FRONT) < 100.0 or hero.position.distance_to(REAR) < 90.0):
+			discover()
+		if started and not modal and not get_tree().paused:
+			clock.advance(delta)
+	discovery_hint = not other_house and not completed and nearby_rear() and battle.world_interaction_allowed() and not modal
+	if not other_house:
+		district.level.jacobs.wheel.show_hint(discovery_hint, "SPACE  ·  TALK")
+	var show_daughter := started and not completed and not other_house and hero.position.distance_to(REAR) < 95.0
+	if show_daughter and not daughter.visible:
+		daughter_feedback.show_alert("!")
+	daughter.visible = show_daughter
+	if show_daughter:
+		daughter.animate(delta, Vector2.ZERO, daughter.position.angle_to_point(hero.position))
+		daughter_feedback.advance(delta)
 
 func nearby_front() -> bool:
 	return hero.position.distance_to(FRONT) <= 46.0
@@ -71,20 +110,18 @@ func objective() -> String:
 	if completed:
 		return ""
 	if nearby_front():
-		return "Locked property — something has happened here."
+		return "Family has granted access." if access_granted else "Locked property — something has happened here."
 	if nearby_rear():
 		return "SPACE  ·  " + ("Investigate the cries" if stage in ["undiscovered", "discovered"] else "Continue household rescue")
 	return ""
 
 func interact() -> bool:
-	if completed or not (nearby_front() or nearby_rear()):
+	if completed or district.dialogue.open or battle.inventory_open() or meal_open() or not (nearby_front() or nearby_rear()):
 		return false
-	if nearby_front() and not nearby_rear():
+	if nearby_front() and not nearby_rear() and not access_granted:
 		district.level.jacobs.notify("The gate is locked. The dog is motionless; someone is crying inside.")
 		return true
-	if not started:
-		started = true
-		stage = "discovered"
+	discover()
 	discovery_hint = false
 	queue_redraw()
 	district.level.jacobs.wheel.show_hint(false)
@@ -92,6 +129,8 @@ func interact() -> bool:
 	return true
 
 func page(who: String, words: String, choices: Array[Dictionary], art: Texture2D = null) -> void:
+	if art == null and who == "Daughter" and ResourceLoader.exists(DAUGHTER_PORTRAIT):
+		art = load(DAUGHTER_PORTRAIT) as Texture2D
 	if art == null and who == "Household":
 		art = DOWNSTAIRS_ART if floor_name == "ground" else UPSTAIRS_ART
 	var pages: Array[Dictionary] = [{"text": words, "replies": choices}]
@@ -108,7 +147,7 @@ func show_current() -> void:
 				reply("Open the gate. Now.", reject_contact),
 				reply("Leave", district.dialogue.close)])
 		"contact":
-			page("Ivan", "There are people inside. Frida is trapped and my brother is hurt. Dad is downstairs.", [
+			page("Daughter", "Please help us. My sister Frida is inside, my brother is hurt, and Dad is downstairs.", [
 				reply("Help the family", start_rescue),
 				reply("Leave for now", district.dialogue.close)])
 		"rescue":
@@ -135,30 +174,42 @@ func show_current() -> void:
 			district.dialogue.close()
 
 func accept_contact() -> void:
-	ivan_trust = 1
+	daughter_trust += 1
 	stage = "contact"
 	show_current()
 
 func reject_contact() -> void:
-	ivan_trust -= 1
+	daughter_trust -= 1
 	page("Daughter", "I don't know if I can trust you.", [
 		reply("I'm sorry. I want to help.", accept_contact),
 		reply("Leave", district.dialogue.close)])
 
 func start_rescue() -> void:
+	access_granted = true
 	stage = "rescue"
+	for panel in district.world.access_points:
+		if panel.kind == "gate" and panel.lot == World.SOUTH_LOTS[LOT_INDEX]:
+			panel.locked = false
+			panel.open = true
+			district.world.queue_redraw()
+			break
 	show_current()
 
 func change_floor(destination: String) -> void:
 	floor_name = destination
-	tick(4.0)
 	show_current()
 
 func aid_frida() -> void:
+	if frida not in ["waiting", "critical"]:
+		return
+	clock.cancel("frida_status")
 	frida = "safe" if frida == "waiting" else "critical_rescued"
 	show_current()
 
 func aid_brother() -> void:
+	if brother not in ["waiting", "critical"]:
+		return
+	clock.cancel("brother_status")
 	brother = "safe" if brother == "waiting" else "lost"
 	show_current()
 
@@ -249,7 +300,8 @@ func meal_open() -> bool:
 func record_outcome() -> void:
 	var records: Dictionary = get_tree().root.get_meta("pineridge_optional_outcomes", {})
 	records[KEY] = {"stage": stage, "frida": frida, "brother": brother, "stefan": stefan,
-		"bones": bones, "ivan_trust": ivan_trust, "cpf_morale": cpf_morale, "rewarded": rewarded, "meal_minutes": meal_minutes}
+		"bones": bones, "ivan_trust": ivan_trust, "daughter_trust": daughter_trust, "access_granted": access_granted,
+		"cpf_morale": cpf_morale, "rewarded": rewarded, "meal_minutes": meal_minutes, "clock": clock.snapshot()}
 	get_tree().root.set_meta("pineridge_optional_outcomes", records)
 
 func abandon_on_exit() -> void:
@@ -273,4 +325,4 @@ func _draw() -> void:
 	draw_colored_polygon(burst, Color("#f8e8d9"))
 	draw_string(ThemeDB.fallback_font, anchor + Vector2(-28, 4), "HELP! HELP!", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#371b25"))
 	if discovery_hint:
-		Feedback.draw_action_marker(self, REAR + Vector2(0, 13))
+		Feedback.draw_action_marker(self, daughter.position + Vector2(0, 13))
