@@ -108,7 +108,22 @@ func run() -> void:
 	assert(level.player.position == Rescue.PORCH and not level.encounter.street_suspended)
 	for id in mission.family:
 		assert(not mission.family[id].actor.visible)
+	var completed_snapshot := Chapter.snapshot(level.encounter)
+	assert(completed_snapshot.optional_outcomes[Rescue.KEY].rewarded)
+	Chapter.restore_outcomes(self, {"optional_outcomes": {}})
+	assert(not root.has_meta(Chapter.OUTCOME_KEY))
+	Chapter.restore_outcomes(self, completed_snapshot)
+	mission.completed = false
+	mission.rewarded = false
+	mission.restore_outcome()
+	assert(mission.completed and mission.rewarded and mission.meal_minutes == 30)
+	assert(mission.clock.state("frida_status") == "cancelled")
+	var copy := Chapter.optional_outcomes(self)
+	copy[Rescue.KEY].rewarded = false
+	assert(Chapter.optional_outcomes(self)[Rescue.KEY].rewarded)
+	Chapter.set_screen_entry(self, Chapter.FIRST_SCREEN, {"optional_outcomes": {}})
+	assert(not root.has_meta(Chapter.OUTCOME_KEY))
 	Chapter.reset(self)
-	assert(not root.has_meta("pineridge_optional_outcomes"))
+	assert(not root.has_meta(Chapter.OUTCOME_KEY))
 	print("Stefan rescue smoke: discovery, dialogue, rescue, one-time meal and outcome record verified.")
 	quit()
