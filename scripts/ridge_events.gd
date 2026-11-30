@@ -204,6 +204,9 @@ func take_tool(entry: Dictionary) -> String:
 	return "bag"
 
 func obtain_access(panel: Dictionary, prefer_grinder: bool) -> void:
+	if panel.kind == "gate" and panel.get("lot", Vector2.ZERO) == World.SOUTH_LOTS[Rescue.LOT_INDEX] and not rescue.access_granted:
+		level.jacobs.notify("The resident must grant access first.")
+		return
 	if not pending.is_empty():
 		return
 	if not panel.locked:
