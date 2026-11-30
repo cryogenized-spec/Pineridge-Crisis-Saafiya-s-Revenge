@@ -8,6 +8,7 @@ const Effects = preload("res://scripts/visual_effects.gd")
 const ChapterState = preload("res://scripts/chapter_state.gd")
 const District := preload("res://scripts/ridge_events.gd")
 const Roofs := preload("res://scripts/ridge_roofs.gd")
+const StefanInterior := preload("res://scripts/stefan_interior.gd")
 const JacobsHouse = preload("res://scripts/jacobs_house.gd")
 const START := Vector2(126.0,519.0)
 const NEXT_SCENE := "res://scenes/house_one.tscn"
@@ -101,6 +102,7 @@ func _ready() -> void:
 	district.hero = player
 	district.battle = encounter
 	add_child(district)
+	district.rescue.moved_floor.connect(move_to_house_floor)
 	camera=Camera2D.new()
 	camera.zoom=Vector2(1.85,1.85)
 	camera.position=START
@@ -127,7 +129,7 @@ func build_ui() -> void:
 	status = encounter.ornate_hud.story_status
 
 func can_advance() -> bool:
-	return player.position.distance_to(World.EXIT_POINT) <= 48.0 and encounter.player_hp > 0
+	return not district.rescue.indoors() and player.position.distance_to(World.EXIT_POINT) <= 48.0 and encounter.player_hp > 0
 
 func advance_stage() -> void:
 	if not can_advance() or finished:
@@ -183,6 +185,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_E:
 			if not encounter.world_interaction_allowed():
 				return
+			if district.rescue.indoors():
+				district.rescue.interact()
+				return
 			if encounter.open_nearby_loot():
 				return
 			if encounter.player_hp > 0 and jacobs.interact():
@@ -233,7 +238,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if jacobs.dialogue.open or district.dialogue.open or district.rescue.meal_open() or action_held or player.road_pose >= 0.0:
+	if district.rescue.indoors() or jacobs.dialogue.open or district.dialogue.open or district.rescue.meal_open() or action_held or player.road_pose >= 0.0:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		encounter.handle_mouse(event.button_index, get_global_mouse_position(), jacobs if jacobs.indoors() else null)
@@ -241,8 +246,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func move_to_house_floor(point: Vector2) -> void:
 	player.position = point
 	action_held = false
-	var inside := jacobs.indoors()
-	var frame := JacobsHouse.VIEW if inside else Rect2(Vector2.ZERO, World.SIZE)
+	var stefan_inside: bool = district.rescue.indoors()
+	var inside := jacobs.indoors() or stefan_inside
+	var frame := StefanInterior.VIEW if stefan_inside else (JacobsHouse.VIEW if inside else Rect2(Vector2.ZERO, World.SIZE))
 	camera.limit_left = int(frame.position.x)
 	camera.limit_top = int(frame.position.y)
 	camera.limit_right = int(frame.end.x)
@@ -256,6 +262,8 @@ func move_to_house_floor(point: Vector2) -> void:
 	encounter.street_suspended = inside
 
 func movement_blocked(point: Vector2) -> bool:
+	if district.rescue.indoors():
+		return district.rescue.interior.blocked(point)
 	return jacobs.blocked(point) if jacobs.indoors() else world.blocked(point)
 
 func _physics_process(delta: float) -> void:
@@ -271,7 +279,7 @@ func _physics_process(delta: float) -> void:
 	if run and axis.length_squared()>0.0:
 		cadence=1.0-0.48*cos((phase+delta/RUN_CYCLE*0.5)*TAU*2.0)
 	var movement := axis.normalized()*speed*cadence*delta*encounter.profile.walk_scale() * encounter.inventory.tool_weight_scale()
-	encounter.street_suspended = jacobs.indoors() or jacobs.dialogue.open or district.dialogue.open or district.rescue.meal_open()
+	encounter.street_suspended = district.rescue.indoors() or jacobs.indoors() or jacobs.dialogue.open or district.dialogue.open or district.rescue.meal_open()
 	if encounter.inventory_open() or jacobs.dialogue.open or district.dialogue.open or district.rescue.meal_open() or action_held or jacobs.struggle.active():
 		movement=Vector2.ZERO
 	var tumble := jacobs.stagger_movement(delta)
@@ -301,7 +309,11 @@ func _physics_process(delta: float) -> void:
 		player.gait_phase=phase
 	else:
 		phase=player.gait_phase
-	camera.position = jacobs.destination() if jacobs.indoors() else player.position
+	camera.position = StefanInterior.VIEW.get_center() if district.rescue.indoors() else (jacobs.destination() if jacobs.indoors() else player.position)
+	if district.rescue.indoors():
+		objective.text = district.rescue.objective()
+		status.text = "Stefan’s house  •  " + ("Ground floor" if district.rescue.floor_name == "ground" else "Upper floor")
+		return
 	if jacobs.indoors():
 		objective.text = jacobs.objective()
 		status.text = "Jacobs house  •  " + ("Ground floor" if jacobs.floor_number == 1 else "Upper floor")
