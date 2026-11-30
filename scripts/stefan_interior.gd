@@ -1,6 +1,7 @@
 extends Node2D
 ## Non-combat domestic exploration blockout using the approved room zoning.
 ## Presentation and ordinary navigation only. Replace with final art independently.
+const Feedback := preload("res://scripts/character_feedback.gd")
 const VIEW := Rect2(3650, 26, 720, 440)
 const FLOOR := Rect2(24, 24, 672, 392)
 const ENTRY := Vector2(100, 372)
@@ -85,8 +86,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 func draw_marker(at: Vector2, words: String) -> void:
-	draw_circle(at, 5.0, Color("#8cd7f0"))
-	draw_arc(at, 12.0, 0.0, TAU, 24, Color("#8cd7f0"), 1.5, true)
+	Feedback.draw_action_marker(self, at)
 	var font := ThemeDB.fallback_font
 	var width := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	draw_rect(Rect2(at + Vector2(-width * .5 - 5, 16), Vector2(width + 10, 17)), Color("#29262b"))
