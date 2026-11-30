@@ -31,6 +31,7 @@ var cpf_morale := 0
 var rewarded := false
 var meal_minutes := 0
 var completed := false
+var discovery_hint := false
 var floor_name := "ground"
 var meal_layer: CanvasLayer
 
@@ -41,10 +42,12 @@ func configure(owner_node: Node2D, player_node: Node2D, encounter_node: Node2D) 
 	z_index = 6
 
 func tick(delta: float) -> void:
+	queue_redraw()
 	if district.level.jacobs.indoors():
+		discovery_hint = false
 		return
-	var available := not completed and nearby_rear() and battle.world_interaction_allowed() and not battle.inventory_open() and not district.dialogue.open and not meal_open()
-	district.level.jacobs.wheel.show_hint(available, "SPACE  ·  TALK")
+	discovery_hint = not completed and nearby_rear() and battle.world_interaction_allowed() and not battle.inventory_open() and not district.dialogue.open and not meal_open()
+	district.level.jacobs.wheel.show_hint(discovery_hint, "SPACE  ·  TALK")
 	if completed or battle.player_hp <= 0:
 		return
 	if not started and (hero.position.distance_to(FRONT) < 100.0 or hero.position.distance_to(REAR) < 90.0):
@@ -82,6 +85,8 @@ func interact() -> bool:
 	if not started:
 		started = true
 		stage = "discovered"
+	discovery_hint = false
+	queue_redraw()
 	district.level.jacobs.wheel.show_hint(false)
 	show_current()
 	return true
@@ -267,5 +272,5 @@ func _draw() -> void:
 		burst.append(anchor + Vector2(cos(angle) * 37.0, sin(angle) * 14.0) * radius)
 	draw_colored_polygon(burst, Color("#f8e8d9"))
 	draw_string(ThemeDB.fallback_font, anchor + Vector2(-28, 4), "HELP! HELP!", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#371b25"))
-	if nearby_rear():
+	if discovery_hint:
 		Feedback.draw_action_marker(self, REAR + Vector2(0, 13))
