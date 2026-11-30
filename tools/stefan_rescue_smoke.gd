@@ -76,6 +76,12 @@ func run() -> void:
 	assert(mission.interact())
 	assert(mission.floor_name == "upper" and mission.elapsed == before)
 	assert(mission.interior.floor_number == 2 and not level.movement_blocked(level.player.position))
+	var room_prop: Vector2 = Interior.VIEW.position + Interior.ROOM_DOOR.get_center()
+	assert(level.movement_blocked(room_prop))
+	level.player.position = room_prop + Vector2(0, 18)
+	assert(mission.interact() and level.district.dialogue.open)
+	level.district.dialogue.choose_reply(0)
+	assert(mission.interior.room_door_state == "open" and not level.movement_blocked(room_prop))
 	assert(level.encounter.player_hp == 1)
 	assert(mission.family.frida.actor.visible and not mission.family.stefan.actor.visible)
 	for id in ["frida", "brother"]:
@@ -117,10 +123,24 @@ func run() -> void:
 	mission.rewarded = false
 	mission.restore_outcome()
 	assert(mission.completed and mission.rewarded and mission.meal_minutes == 30)
-	assert(mission.clock.state("frida_status") == "cancelled")
+	assert(mission.clock.state("frida_status") == "cancelled" and mission.interior.room_door_state == "open")
 	var copy := Chapter.optional_outcomes(self)
 	copy[Rescue.KEY].rewarded = false
 	assert(Chapter.optional_outcomes(self)[Rescue.KEY].rewarded)
+	# Independent expiry branch: one-shot scripted prop state and late assistance.
+	mission.completed = false
+	mission.rewarded = false
+	mission.frida = "waiting"
+	mission.brother = "waiting"
+	mission.clock.restore({"elapsed": 0.0, "events": {}})
+	mission.interior.set_room_door_state("closed")
+	mission.clock.schedule("frida_status", 1.0)
+	mission.clock.schedule("brother_status", 2.0)
+	mission.clock.advance(3.0)
+	assert(mission.frida == "critical" and mission.brother == "critical")
+	assert(mission.interior.room_door_state == "changed")
+	mission.clock.advance(3.0)
+	assert(mission.interior.room_door_state == "changed")
 	Chapter.set_screen_entry(self, Chapter.FIRST_SCREEN, {"optional_outcomes": {}})
 	assert(not root.has_meta(Chapter.OUTCOME_KEY))
 	Chapter.reset(self)
