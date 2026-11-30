@@ -139,6 +139,10 @@ func advance_stage() -> void:
 	ChapterState.store(get_tree(),encounter)
 	get_tree().change_scene_to_file(NEXT_SCENE)
 
+func save_optional_progress() -> void:
+	if district.rescue.started or district.rescue.completed:
+		district.rescue.record_outcome()
+
 func cursor_modal() -> bool:
 	return jacobs.dialogue.open or district.dialogue.open or action_held or jacobs.struggle.active() or district.rescue.meal_open()
 
