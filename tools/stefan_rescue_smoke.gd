@@ -2,11 +2,25 @@ extends SceneTree
 
 const Chapter := preload("res://scripts/chapter_state.gd")
 const Rescue := preload("res://scripts/stefan_rescue.gd")
+const Clock := preload("res://scripts/mission_event_clock.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
+	var clock := Clock.new()
+	var seen: Array[String] = []
+	clock.expired.connect(func(id: String): seen.append(id))
+	assert(clock.schedule("sample_a", 3.0))
+	assert(clock.schedule("sample_b", 5.0))
+	assert(not clock.schedule("sample_a", 1.0))
+	assert(clock.cancel("sample_b"))
+	clock.advance(4.0)
+	clock.advance(10.0)
+	assert(seen == ["sample_a"] and clock.state("sample_b") == "cancelled")
+	var restored := Clock.new()
+	restored.restore(clock.snapshot())
+	assert(restored.elapsed == clock.elapsed and restored.state("sample_a") == "expired")
 	assert(change_scene_to_file(Chapter.FIRST_SCREEN) == OK)
 	await process_frame
 	await process_frame
@@ -20,21 +34,35 @@ func run() -> void:
 	level.player.position = Rescue.FRONT
 	mission.tick(0.1)
 	assert(mission.started and mission.stage == "discovered")
+	assert(mission.clock.state("frida_status") == "pending")
+	var gate: Dictionary = level.world.access_points.filter(func(panel): return panel.kind == "gate" and panel.get("lot") == level.world.SOUTH_LOTS[Rescue.LOT_INDEX])[0]
+	assert(gate.locked and not gate.open and not mission.access_granted)
 	assert(mission.interact() and not level.district.dialogue.open)
 	level.player.position = Rescue.REAR
 	mission.tick(0.1)
 	assert(level.jacobs.wheel.available and level.jacobs.wheel.hint_text == "SPACE  ·  TALK")
 	assert(mission.interact() and level.district.dialogue.open)
-	assert(not level.jacobs.wheel.available)
+	assert(not level.jacobs.wheel.available and mission.daughter.visible)
+	var before: float = mission.elapsed
+	mission.tick(1.0)
+	assert(mission.elapsed == before)
+	mission.reject_contact()
+	assert(mission.daughter_trust == -1 and gate.locked)
+	level.district.dialogue.close()
+	assert(mission.interact())
 	mission.accept_contact()
+	assert(mission.daughter_trust == 0 and gate.locked)
 	mission.start_rescue()
+	assert(mission.access_granted and gate.open and not gate.locked)
 	level.encounter.player_hp = 1
 	assert(mission.floor_name == "ground")
 	mission.aid_stefan()
+	before = mission.elapsed
 	mission.change_floor("upper")
-	assert(mission.floor_name == "upper")
+	assert(mission.floor_name == "upper" and mission.elapsed == before)
 	mission.aid_frida()
 	mission.aid_brother()
+	assert(mission.clock.state("frida_status") == "cancelled" and mission.clock.state("brother_status") == "cancelled")
 	mission.bones_reported()
 	assert(mission.completed and not mission.rewarded)
 	assert(level.encounter.player_hp == 1)
