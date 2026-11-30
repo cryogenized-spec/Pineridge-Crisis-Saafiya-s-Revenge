@@ -1,5 +1,7 @@
 extends Node2D
 ## Optional narrative rescue. Keeps its state independent from the Jacobs encounter.
+signal moved_floor(destination: Vector2)
+const Interior := preload("res://scripts/stefan_interior.gd")
 const Clock := preload("res://scripts/mission_event_clock.gd")
 const Actor := preload("res://scripts/actor.gd")
 const Feedback := preload("res://scripts/character_feedback.gd")
@@ -7,6 +9,7 @@ const World = preload("res://scripts/upper_ridge_world.gd")
 const LOT_INDEX := 2
 const FRONT := Vector2(1675, 726)
 const REAR := Vector2(1731, 998)
+const PORCH := Vector2(1675, 790)
 const KEY := "stefan_household"
 const FRIDA_LIMIT := 180.0
 const BROTHER_LIMIT := 240.0
@@ -43,6 +46,7 @@ var meal_minutes := 0
 var completed := false
 var discovery_hint := false
 var floor_name := "ground"
+var interior: Interior
 var meal_layer: CanvasLayer
 
 func configure(owner_node: Node2D, player_node: Node2D, encounter_node: Node2D) -> void:
@@ -53,6 +57,11 @@ func configure(owner_node: Node2D, player_node: Node2D, encounter_node: Node2D) 
 
 func _ready() -> void:
 	clock.expired.connect(on_event_expired)
+	interior = Interior.new()
+	interior.z_as_relative = false
+	interior.z_index = 0
+	add_child(interior)
+	interior.show_floor(0)
 	daughter = Actor.new()
 	daughter.hair = Color("#d6b778")
 	daughter.skin = Color("#edc4a7")
@@ -89,10 +98,10 @@ func tick(delta: float) -> void:
 			discover()
 		if started and not modal and not get_tree().paused:
 			clock.advance(delta)
-	discovery_hint = not other_house and not completed and nearby_rear() and battle.world_interaction_allowed() and not modal
+	discovery_hint = not other_house and not indoors() and not completed and not access_granted and nearby_rear() and battle.world_interaction_allowed() and not modal
 	if not other_house:
 		district.level.jacobs.wheel.show_hint(discovery_hint, "SPACE  ·  TALK")
-	var show_daughter := started and not completed and not other_house and hero.position.distance_to(REAR) < 95.0
+	var show_daughter := started and not completed and not other_house and not indoors() and not access_granted and hero.position.distance_to(REAR) < 95.0
 	if show_daughter and not daughter.visible:
 		daughter_feedback.show_alert("!")
 	daughter.visible = show_daughter
@@ -107,6 +116,14 @@ func nearby_rear() -> bool:
 	return hero.position.distance_to(REAR) <= 48.0
 
 func objective() -> String:
+	if indoors():
+		if interior.near_entry(hero.position):
+			return "E  ·  Return outside"
+		if interior.near_landing(hero.position):
+			return "E  ·  " + ("Downstairs" if interior.floor_number == 2 else "Upstairs")
+		return "Explore the household" if completed else "E  ·  Check on the household"
+	if access_granted and not completed and hero.position.distance_to(PORCH) < 29.0:
+		return "E  ·  Enter Stefan’s house"
 	if completed:
 		return ""
 	if nearby_front():
@@ -116,7 +133,20 @@ func objective() -> String:
 	return ""
 
 func interact() -> bool:
-	if completed or district.dialogue.open or battle.inventory_open() or meal_open() or not (nearby_front() or nearby_rear()):
+	if district.dialogue.open or battle.inventory_open() or meal_open():
+		return false
+	if indoors():
+		if interior.near_entry(hero.position):
+			leave_house()
+		elif interior.near_landing(hero.position):
+			change_floor("upper" if interior.floor_number == 1 else "ground")
+		elif not completed:
+			show_current()
+		return true
+	if access_granted and not completed and hero.position.distance_to(PORCH) < 29.0:
+		enter_house()
+		return true
+	if access_granted or completed or not (nearby_front() or nearby_rear()):
 		return false
 	if nearby_front() and not nearby_rear() and not access_granted:
 		district.level.jacobs.notify("The gate is locked. The dog is motionless; someone is crying inside.")
@@ -158,8 +188,7 @@ func show_current() -> void:
 			if floor_name == "ground":
 				if stefan == "waiting":
 					options.append(reply("Check on Stefan", aid_stefan))
-				options.append(reply("Go upstairs", change_floor.bind("upper")))
-				options.append(reply("Return outside for now", district.dialogue.close))
+				options.append(reply("Explore the house", district.dialogue.close))
 				page("Household", "Ground floor — the family needs assistance.", options)
 			else:
 				if frida in ["waiting", "critical"]:
@@ -168,7 +197,7 @@ func show_current() -> void:
 					options.append(reply("Arrange medical assistance for the injured brother", aid_brother))
 				if bones == "unresolved":
 					options.append(reply("Ask Ivan about the missing man", resolve_bones))
-				options.append(reply("Return downstairs", change_floor.bind("ground")))
+				options.append(reply("Explore the house", district.dialogue.close))
 				page("Household", "Upper floor — account for the remaining family members.", options)
 		_:
 			district.dialogue.close()
@@ -193,11 +222,35 @@ func start_rescue() -> void:
 			panel.open = true
 			district.world.queue_redraw()
 			break
-	show_current()
+	district.dialogue.close()
+	district.level.jacobs.notify("The family has opened the front gate. Enter at the house.")
+
+func indoors() -> bool:
+	return is_instance_valid(interior) and interior.floor_number > 0
+
+func enter_house() -> void:
+	if not access_granted or indoors():
+		return
+	district.dialogue.close()
+	floor_name = "ground"
+	interior.show_floor(1)
+	moved_floor.emit(Interior.VIEW.position + Interior.ENTRY + Vector2(0, -32))
+
+func leave_house() -> void:
+	if not indoors():
+		return
+	district.dialogue.close()
+	interior.show_floor(0)
+	floor_name = "ground"
+	moved_floor.emit(PORCH)
 
 func change_floor(destination: String) -> void:
+	if not indoors() or destination not in ["ground", "upper"]:
+		return
+	district.dialogue.close()
 	floor_name = destination
-	show_current()
+	interior.show_floor(2 if destination == "upper" else 1)
+	moved_floor.emit(Interior.VIEW.position + Interior.LANDING + Vector2(0, -32))
 
 func aid_frida() -> void:
 	if frida not in ["waiting", "critical"]:
@@ -312,7 +365,7 @@ func abandon_on_exit() -> void:
 	record_outcome()
 
 func _draw() -> void:
-	if completed or not is_instance_valid(hero) or district.level.jacobs.indoors():
+	if completed or access_granted or not is_instance_valid(hero) or district.level.jacobs.indoors() or indoors():
 		return
 	if hero.position.distance_to(REAR) > 120.0:
 		return
