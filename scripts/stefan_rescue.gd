@@ -40,6 +40,8 @@ var daughter_trust := 0
 var access_granted := false
 var daughter: Actor
 var daughter_feedback: Node2D
+var family: Dictionary = {}
+var resident_target := ""
 var cpf_morale := 0
 var rewarded := false
 var meal_minutes := 0
@@ -71,6 +73,57 @@ func _ready() -> void:
 	daughter_feedback = Feedback.new()
 	daughter.add_child(daughter_feedback)
 	daughter.hide()
+	add_resident("stefan", 1, Vector2(286, 171), Color("#a6a3a0"), Color("#767f89"))
+	add_resident("frida", 2, Vector2(518, 170), Color("#d9c08b"), Color("#a48199"))
+	add_resident("brother", 2, Vector2(192, 353), Color("#c2a676"), Color("#70849d"))
+	add_resident("ivan", 2, Vector2(625, 290), Color("#544138"), Color("#8b9b76"))
+	add_resident("daughter", 1, Vector2(180, 351), Color("#d6b778"), Color("#a8b5ae"))
+
+func add_resident(id: String, floor_id: int, at: Vector2, hair_color: Color, clothing: Color) -> void:
+	var actor := Actor.new()
+	actor.hair = hair_color
+	actor.skin = Color("#edc4a7")
+	actor.jacket = clothing
+	actor.position = Interior.VIEW.position + at
+	actor.z_as_relative = false
+	actor.z_index = 2
+	add_child(actor)
+	var feedback := Feedback.new()
+	actor.add_child(feedback)
+	actor.hide()
+	family[id] = {"actor": actor, "feedback": feedback, "floor": floor_id}
+
+func resident_available(id: String) -> bool:
+	if completed:
+		return id in ["stefan", "daughter", "ivan"]
+	match id:
+		"stefan": return stefan == "waiting"
+		"frida": return frida in ["waiting", "critical"]
+		"brother": return brother in ["waiting", "critical"]
+		"ivan": return bones == "unresolved"
+		"daughter": return true
+	return false
+
+func update_residents(delta: float) -> void:
+	resident_target = ""
+	var reach := 33.0
+	for id in family:
+		var entry: Dictionary = family[id]
+		var actor: Actor = entry.actor
+		actor.visible = indoors() and interior.floor_number == int(entry.floor)
+		if not actor.visible:
+			continue
+		actor.animate(delta, Vector2.ZERO, actor.position.angle_to_point(hero.position))
+		entry.feedback.advance(delta)
+		var distance := actor.position.distance_to(hero.position)
+		if resident_available(str(id)) and distance < reach:
+			resident_target = str(id)
+			reach = distance
+
+func resident_notice(id: String, words: String) -> void:
+	if family.has(id):
+		family[id].feedback.show_alert("!")
+		family[id].feedback.show_caption(words, 3.0)
 
 func discover() -> void:
 	if started:
@@ -85,9 +138,11 @@ func on_event_expired(event_id: String) -> void:
 		"frida_status":
 			if frida == "waiting":
 				frida = "critical"
+				resident_notice("frida", "Help!")
 		"brother_status":
 			if brother == "waiting":
 				brother = "critical"
+				resident_notice("brother", "Medical help needed")
 
 func tick(delta: float) -> void:
 	queue_redraw()
@@ -99,8 +154,9 @@ func tick(delta: float) -> void:
 		if started and not modal and not get_tree().paused:
 			clock.advance(delta)
 	discovery_hint = not other_house and not indoors() and not completed and not access_granted and nearby_rear() and battle.world_interaction_allowed() and not modal
+	update_residents(delta)
 	if not other_house:
-		district.level.jacobs.wheel.show_hint(discovery_hint, "SPACE  ·  TALK")
+		district.level.jacobs.wheel.show_hint(discovery_hint or (indoors() and not resident_target.is_empty() and not modal), "SPACE  ·  TALK")
 	var show_daughter := started and not completed and not other_house and not indoors() and not access_granted and hero.position.distance_to(REAR) < 95.0
 	if show_daughter and not daughter.visible:
 		daughter_feedback.show_alert("!")
@@ -121,7 +177,7 @@ func objective() -> String:
 			return "E  ·  Return outside"
 		if interior.near_landing(hero.position):
 			return "E  ·  " + ("Downstairs" if interior.floor_number == 2 else "Upstairs")
-		return "Explore the household" if completed else "E  ·  Check on the household"
+		return "SPACE / E  ·  Speak to resident" if not resident_target.is_empty() else "Explore the household"
 	if access_granted and not completed and hero.position.distance_to(PORCH) < 29.0:
 		return "E  ·  Enter Stefan’s house"
 	if completed:
@@ -140,8 +196,10 @@ func interact() -> bool:
 			leave_house()
 		elif interior.near_landing(hero.position):
 			change_floor("upper" if interior.floor_number == 1 else "ground")
-		elif not completed:
-			show_current()
+		else:
+			update_residents(0.0)
+			if not resident_target.is_empty():
+				talk_resident(resident_target)
 		return true
 	if access_granted and not completed and hero.position.distance_to(PORCH) < 29.0:
 		enter_house()
@@ -157,6 +215,33 @@ func interact() -> bool:
 	district.level.jacobs.wheel.show_hint(false)
 	show_current()
 	return true
+
+func talk_resident(id: String) -> void:
+	if not indoors() or not resident_available(id):
+		return
+	match id:
+		"stefan":
+			if completed:
+				page("Stefan", "Thank you for staying with us.", [reply("Continue", district.dialogue.close)])
+			else:
+				page("Stefan", "Please check on my family.", [reply("Offer assistance", aid_stefan), reply("Continue", district.dialogue.close)])
+		"frida":
+			page("Frida", "I'm frightened. Please help me.", [reply("Reassure Frida", aid_frida), reply("Continue", district.dialogue.close)])
+		"brother":
+			page("Household", "He needs medical assistance.", [reply("Arrange medical assistance", aid_brother), reply("Continue", district.dialogue.close)], BEDROOM_ART)
+		"ivan":
+			if completed:
+				page("Ivan", "I won't forget what you did for us.", [reply("Continue", district.dialogue.close)])
+			else:
+				resolve_bones()
+		"daughter":
+			page("Daughter", "Thank you for coming inside.", [reply("Continue", district.dialogue.close)])
+
+func finish_or_close() -> void:
+	if not completed and frida not in ["waiting", "critical"] and brother not in ["waiting", "critical"] and stefan != "waiting" and bones != "unresolved":
+		finish()
+	else:
+		district.dialogue.close()
 
 func page(who: String, words: String, choices: Array[Dictionary], art: Texture2D = null) -> void:
 	if art == null and who == "Daughter" and ResourceLoader.exists(DAUGHTER_PORTRAIT):
@@ -235,6 +320,7 @@ func enter_house() -> void:
 	floor_name = "ground"
 	interior.show_floor(1)
 	moved_floor.emit(Interior.VIEW.position + Interior.ENTRY + Vector2(0, -32))
+	update_residents(0.0)
 
 func leave_house() -> void:
 	if not indoors():
@@ -243,6 +329,7 @@ func leave_house() -> void:
 	interior.show_floor(0)
 	floor_name = "ground"
 	moved_floor.emit(PORCH)
+	update_residents(0.0)
 
 func change_floor(destination: String) -> void:
 	if not indoors() or destination not in ["ground", "upper"]:
@@ -251,24 +338,28 @@ func change_floor(destination: String) -> void:
 	floor_name = destination
 	interior.show_floor(2 if destination == "upper" else 1)
 	moved_floor.emit(Interior.VIEW.position + Interior.LANDING + Vector2(0, -32))
+	update_residents(0.0)
 
 func aid_frida() -> void:
 	if frida not in ["waiting", "critical"]:
 		return
 	clock.cancel("frida_status")
 	frida = "safe" if frida == "waiting" else "critical_rescued"
-	show_current()
+	resident_notice("frida", "Thank you.")
+	finish_or_close()
 
 func aid_brother() -> void:
 	if brother not in ["waiting", "critical"]:
 		return
 	clock.cancel("brother_status")
-	brother = "safe" if brother == "waiting" else "lost"
-	show_current()
+	brother = "safe" if brother == "waiting" else "critical_rescued"
+	resident_notice("brother", "Assistance arranged")
+	finish_or_close()
 
 func aid_stefan() -> void:
 	stefan = "safe"
-	show_current()
+	resident_notice("stefan", "Thank you.")
+	finish_or_close()
 
 func resolve_bones() -> void:
 	page("Ivan", "There was another man in a pink shirt. He calls himself Bones.", [
@@ -277,11 +368,11 @@ func resolve_bones() -> void:
 
 func bones_reported() -> void:
 	bones = "reported"
-	show_current()
+	finish_or_close()
 
 func bones_escaped() -> void:
 	bones = "escaped"
-	show_current()
+	finish_or_close()
 
 func finish() -> void:
 	if completed:
@@ -365,6 +456,10 @@ func abandon_on_exit() -> void:
 	record_outcome()
 
 func _draw() -> void:
+	if indoors():
+		if not resident_target.is_empty() and not district.dialogue.open and not battle.inventory_open() and not meal_open():
+			Feedback.draw_action_marker(self, family[resident_target].actor.position + Vector2(0, 13))
+		return
 	if completed or access_granted or not is_instance_valid(hero) or district.level.jacobs.indoors() or indoors():
 		return
 	if hero.position.distance_to(REAR) > 120.0:
