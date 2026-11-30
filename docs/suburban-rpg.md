@@ -10,6 +10,14 @@ The street has fenced yards, parking bays, and roofed carports that fade as Saaf
 
 The dog recordings used in Upper Pineridge are German Shepherd Barking by audiopapkin (302356), Free Dog Bark Sound by Dragon Studio (427412) for the Fox Terrier, Barking of a Small Dog by spinopel (393124) for the Jack Russell, and the supplied Pitbull Barking #3 for the Pitbull.
 
+## Police response to an officer down
+
+Upper Pineridge gives each qualifying officer takedown a 25% chance to dispatch one additional marked police vehicle. A successful roll uses the street's single callout for that visit. The responding officer cannot trigger another callout.
+
+By default the vehicle enters after a five-second dispatch delay, drives to the road beside the incident, and checks the area for ten seconds before continuing. The crew can show suspicion about visible activity near the scene. Seeing Saafiya fire, or being struck while the crew can see her, can prompt one officer to step out. Once the officer loses sight, the search lasts up to four seconds and uses her last seen position. The ordinary patrols and existing K9 reaction still handle direct provocation separately.
+
+The settings are in `balance/ridge_police.tres`. The resource controls the dispatch probability, delay, inspection time, sight distance, and time before an officer loses contact.
+
 ## Silver sedan and Jacobs pantry
 
 Three looters gather around the silver sedan. Watch for the slowly repositioning sprayer when moving around the car. A hit briefly limits movement and aiming and adds an orange blur. The CZ drop and the Bowie accessory use the supplied art with a transparent green-screen material. The Bowie keeps the existing knife attack animation.

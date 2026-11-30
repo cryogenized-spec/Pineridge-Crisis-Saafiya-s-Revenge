@@ -9,6 +9,7 @@ const Profile := preload("res://scripts/rpg_profile.gd")
 const Portrait := preload("res://assets/ui/jacobs_house/looter.png")
 const Daze := preload("res://scripts/house_dazed.gdshader")
 const SPRAY_MAX := 48.0
+const POLICE_BALANCE := preload("res://balance/ridge_police.tres")
 
 var level: Node2D
 var world: World
@@ -24,10 +25,20 @@ var orange: ColorRect
 var rng := RandomNumberGenerator.new()
 var patrols: Array[Dictionary] = []
 var tallied: Dictionary = {}
+var police_balance := POLICE_BALANCE
+var dispatch_rng := RandomNumberGenerator.new()
+var response_used := false
+var incident := Vector2.INF
+var dispatch_remaining := 0.0
+var response_car: Dictionary = {}
+var scene_inspection := 0.0
+var player_shot_point := Vector2.INF
+var player_shot_remaining := 0.0
 
 func _ready() -> void:
 	z_index = 5
 	rng.seed = 809
+	dispatch_rng.randomize()
 	dialogue = Dialogue.new()
 	add_child(dialogue)
 	for kind in ["crowbar","grinder","tool_battery"]:
@@ -78,6 +89,8 @@ func _ready() -> void:
 	officer.escalated = false
 	level.traffic.patrol_hit.connect(provoke_patrol)
 	battle.npc_provoked.connect(provoke_officer)
+	battle.police_downed.connect(request_police_response)
+	battle.player_discharged.connect(record_player_discharge)
 
 func add_dog(breed: int, point: Vector2, enclosure := Rect2(), fence := 0.0) -> void:
 	var dog := Dog.new()
@@ -114,6 +127,7 @@ func _process(delta: float) -> void:
 		spray_line.time -= delta
 		if spray_line.time <= 0.0:
 			spray_line = {}
+	step_police_response(delta)
 	if level.jacobs.indoors():
 		queue_redraw()
 		return
@@ -295,12 +309,13 @@ func objective() -> String:
 		return "E  ·  %s %s" % ["Close" if panel.open else "Open", panel.kind]
 	return "E  ·  Speak" if not nearby_speaker().is_empty() else ""
 
-func move_actor(actor: Actor, goal: Vector2, speed: float, delta: float) -> void:
+func move_actor(actor: Actor, goal: Vector2, speed: float, delta: float, look := Vector2.INF) -> void:
 	var was := actor.position
 	var step := was.move_toward(goal,speed * delta)
 	if not world.blocked(Vector2(step.x,was.y),5.0): actor.position.x = step.x
 	if not world.blocked(Vector2(actor.position.x,step.y),5.0): actor.position.y = step.y
-	actor.animate(delta,actor.position-was,actor.position.angle_to_point(hero.position),false,speed > 82.0)
+	var facing := actor.position.angle_to_point(look if look.is_finite() else hero.position)
+	actor.animate(delta,actor.position-was,facing,false,speed > 82.0)
 
 func visible_from(npc: Dictionary, radius: float) -> bool:
 	var point: Vector2 = npc.body.position
@@ -362,9 +377,67 @@ func step_sprayer(npc: Dictionary, delta: float) -> void:
 	move_actor(body,opposite,29.0,delta)
 	battle.position_held_prop(body,npc.attachment,false,0)
 
-func provoke_patrol(car: Dictionary) -> void:
+func request_police_response(officer: Dictionary) -> void:
+	if response_used or officer.get("response_officer", false) or officer.get("dispatch_checked", false):
+		return
+	officer.dispatch_checked = true
+	if police_balance.backup_chance < 1.0 and dispatch_rng.randf() >= police_balance.backup_chance:
+		return
+	response_used = true
+	incident = officer.body.position
+	dispatch_remaining = police_balance.dispatch_delay
+
+func record_player_discharge() -> void:
+	player_shot_point = hero.position
+	player_shot_remaining = 0.55
+	if not response_car.is_empty() and response_car.has("response_stop"):
+		check_response_sight(response_car)
+
+func step_police_response(delta: float) -> void:
+	player_shot_remaining = maxf(0.0, player_shot_remaining - delta)
+	if incident.is_finite():
+		dispatch_remaining = maxf(0.0, dispatch_remaining - delta)
+		if dispatch_remaining == 0.0:
+			response_car = level.traffic.spawn_police_response(incident)
+			if not response_car.is_empty():
+				incident = Vector2.INF
+	if response_car.is_empty() or not response_car.has("response_stop"):
+		return
+	if check_response_sight(response_car):
+		return
+	var stop_x: float = response_car.response_stop
+	var reached_scene := is_equal_approx(float(response_car.pos.x), stop_x)
+	# A damaged response vehicle inspects from where it stopped.
+	if reached_scene or int(response_car.damage.get("hits", 0)) >= level.traffic.STALL_HITS:
+		scene_inspection += delta
+		if scene_inspection >= police_balance.inspection_seconds:
+			response_car.erase("response_stop")
+
+func check_response_sight(car: Dictionary, hit := false) -> bool:
+	if level.jacobs.indoors() or battle.player_hp <= 0:
+		return false
+	var observer: Vector2 = level.traffic.line_of_sight_origin(car, hero.position)
+	var visible: bool = observer.distance_to(hero.position) <= police_balance.sight_distance \
+		and battle.stage_trace(observer, hero.position) == hero.position
+	if not visible:
+		return false
+	var fired_here := player_shot_remaining > 0.0 and hero.position.distance_to(player_shot_point) < 24.0
+	if hit or fired_here:
+		provoke_patrol(car, true)
+		return true
+	var near_scene := absf(float(car.pos.x) - float(car.response_stop)) < 64.0
+	if near_scene and (battle.has_firearm() or not pending.is_empty()):
+		car.investigate = 1.0
+	return false
+
+func provoke_patrol(car: Dictionary, identified := false) -> void:
 	if car.get("deploying",false):
 		return
+	var reacting_to_response: bool = car.get("response", false)
+	if reacting_to_response and not identified:
+		check_response_sight(car, true)
+		return
+	car.erase("response_stop")
 	car.deploying = true
 	car.release = .60
 	patrols.append(car)
@@ -377,8 +450,9 @@ func provoke_patrol(car: Dictionary) -> void:
 		var beside := Vector2(actor.position.x, center.y + side * 37.0)
 		if not world.fixed_blocked(beside, 6.0):
 			actor.position = beside
-	for i in range(2):
-		var gap := Vector2(13-27*i,-38 if i==0 else 38)
+	for i in range(1 if reacting_to_response else 2):
+		var side := 1.0 if (i == 1 or (reacting_to_response and hero.position.y > center.y)) else -1.0
+		var gap := Vector2(13-27*i,38.0 * side)
 		var position_at := center + gap
 		if world.fixed_blocked(position_at, 6.0):
 			position_at = center + Vector2(70 if i == 0 else -70, gap.y * .4)
@@ -386,6 +460,10 @@ func provoke_patrol(car: Dictionary) -> void:
 		officer.street_police = true
 		officer.archetype = "police"
 		officer.escalated = true
+		if reacting_to_response:
+			officer.response_officer = true
+			officer.last_seen = hero.position
+			officer.contact_remaining = police_balance.lost_contact_seconds
 		officer.shotgun = i == 1
 		officer.loot_item = "" if i == 1 else "pistol"
 		if i == 1:
@@ -395,6 +473,9 @@ func provoke_patrol(car: Dictionary) -> void:
 func provoke_officer(officer: Dictionary) -> void:
 	if officer.down:
 		return
+	if officer.get("response_officer", false) and visible_from(officer, police_balance.sight_distance):
+		officer.last_seen = hero.position
+		officer.contact_remaining = police_balance.lost_contact_seconds
 	officer.escalated = true
 	officer.stood_down = false
 	officer.feedback.show_alert("!")
@@ -404,11 +485,29 @@ func step_police(officer: Dictionary, delta: float) -> void:
 	if not officer.get("escalated",false):
 		actor.animate(delta,Vector2.ZERO,actor.position.angle_to_point(hero.position))
 		return
+	if officer.get("response_officer", false):
+		step_response_officer(officer, delta)
+		return
 	var shotgun: bool = officer.get("shotgun",false)
 	if visible_from(officer,270.0 if shotgun else 370.0):
 		fire_arcade(officer,delta,.66 if shotgun else .39,"shotgun_12ga_shot" if shotgun else "cz75_shot",shotgun)
 	else:
 		move_actor(actor,hero.position,83.0,delta)
+
+func step_response_officer(officer: Dictionary, delta: float) -> void:
+	var actor: Actor = officer.body
+	var contact: float = officer.contact_remaining
+	var seen := visible_from(officer, police_balance.sight_distance)
+	var firing := player_shot_remaining > 0.0 and hero.position.distance_to(player_shot_point) < 24.0
+	if seen and (contact > 0.0 or firing):
+		officer.last_seen = hero.position
+		officer.contact_remaining = police_balance.lost_contact_seconds
+		fire_arcade(officer, delta, .66, "cz75_shot", false)
+	elif contact > 0.0:
+		officer.contact_remaining = maxf(0.0, contact - delta)
+		move_actor(actor, officer.last_seen, 83.0, delta, officer.last_seen)
+	else:
+		actor.animate(delta, Vector2.ZERO, actor.facing)
 
 func fire_arcade(npc: Dictionary, delta: float, interval: float, cue: String, wide: bool) -> void:
 	var body: Actor = npc.body

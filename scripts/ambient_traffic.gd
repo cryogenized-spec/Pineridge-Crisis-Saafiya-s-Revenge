@@ -70,9 +70,15 @@ func step_car(car: Dictionary, delta: float) -> bool:
 	if investigate > 0.0:
 		car.investigate = maxf(0.0, investigate - delta)
 	var desired := cruise * (1.9 if car.hurrying else (.74 if investigate > 0.0 else 1.0))
+	if car.has("response_stop"):
+		var remaining := absf(float(car.response_stop) - float(car.pos.x))
+		desired = minf(desired, maxf(20.0, sqrt(2.0 * 175.0 * remaining))) if remaining > 0.0 else 0.0
 	car.pace = move_toward(float(car.pace), desired, 240.0 * delta)
 	var current := Rect2(car.pos, CAR_SIZE)
 	var next := Rect2(current.position + Vector2(float(car.direction) * car.pace * delta, 0), CAR_SIZE)
+	if car.has("response_stop"):
+		var limit: float = car.response_stop
+		next.position.x = minf(next.position.x, limit) if car.direction > 0 else maxf(next.position.x, limit)
 	var blocked_by_player := is_instance_valid(avatar) and current.merge(next).grow(14.0).has_point(avatar.position)
 	var driver: Actor = car.driver
 	if car.get("deploying", false):
@@ -89,6 +95,12 @@ func step_car(car: Dictionary, delta: float) -> bool:
 				and current.merge(next).grow(10).has_point(body.position):
 			crossing.append(body)
 	var needs_brake := false
+	for other in cars:
+		if is_same(other, car) or not (car.get("response", false) or other.get("response", false)):
+			continue
+		if next.grow(5.0).intersects(Rect2(other.pos, CAR_SIZE)):
+			needs_brake = true
+			break
 	for body in crossing:
 		if car.hurrying and enable_clips and car.pace >= cruise * 1.45:
 			var offered: Dictionary = car.get("clip_seen", {})
@@ -105,7 +117,7 @@ func step_car(car: Dictionary, delta: float) -> bool:
 		if was < HONK_AFTER and car.waiting >= HONK_AFTER:
 			horn.position = current.get_center()
 			horn.play()
-		if was < EXIT_AFTER and car.waiting >= EXIT_AFTER:
+		if was < EXIT_AFTER and car.waiting >= EXIT_AFTER and not car.get("response", false):
 			step_out(car, current)
 	elif not blocked_by_player:
 		car.waiting = 0.0
@@ -151,16 +163,39 @@ func spawn_car() -> void:
 	var y := top_lane if heading == 1 else bottom_lane
 	var x := -126.0 if heading == 1 else LEVEL_WIDTH + 24.0
 	var cruise := float(107 + (count % 4) * 11)
-	cars.append({
-		"pos":Vector2(x, y), "direction":heading,
-		"speed":cruise, "pace":cruise, "hurrying":false, "waiting":0.0, "gesture":0.0,
-		"driver":null, "damage":{},
-		"model":"security" if count % 5 == 4 else MODELS[count % MODELS.size()]
-	})
+	cars.append(make_car(Vector2(x, y), heading, cruise,
+		"security" if count % 5 == 4 else MODELS[count % MODELS.size()]))
 	if enable_patrols and count % 5 in [2, 4]:
 		cars[-1].patrol = "k9" if count % 5 == 4 else "bakkie"
 		cars[-1].model = "security"
 	count += 1
+
+func make_car(point: Vector2, heading: int, cruise: float, model: String) -> Dictionary:
+	return {"pos":point, "direction":heading, "speed":cruise, "pace":cruise, "model":model,
+		"hurrying":false, "waiting":0.0, "gesture":0.0, "driver":null, "damage":{}}
+
+func spawn_police_response(scene: Vector2) -> Dictionary:
+	var heading := 1 if scene.x < LEVEL_WIDTH * 0.5 else -1
+	# Use the road interior so the stopped cruiser clears pavement pedestrians.
+	var entry := Vector2(-126.0, top_lane - 5.0) if heading > 0 else Vector2(LEVEL_WIDTH + 24.0, lerpf(top_lane, bottom_lane, 0.60))
+	var entry_area := Rect2(entry, CAR_SIZE).grow(32.0)
+	for car in cars:
+		if entry_area.intersects(Rect2(car.pos, CAR_SIZE)):
+			return {}
+	var car := make_car(entry, heading, 124.0, "security")
+	car.patrol = "bakkie"
+	car.response = true
+	car.response_stop = clampf(scene.x - CAR_SIZE.x * 0.5, 0.0, LEVEL_WIDTH - CAR_SIZE.x)
+	cars.append(car)
+	return car
+
+func line_of_sight_origin(car: Dictionary, point: Vector2) -> Vector2:
+	var center: Vector2 = car.pos + CAR_SIZE * 0.5
+	var direction := center.direction_to(point)
+	var half_size := CAR_SIZE * 0.5
+	var distance := minf(half_size.x / maxf(absf(direction.x), 0.001),
+		half_size.y / maxf(absf(direction.y), 0.001))
+	return center + direction * (distance + 4.0)
 
 func begin_roll(body: Actor, car: Dictionary) -> void:
 	body.road_pose = 0.0
