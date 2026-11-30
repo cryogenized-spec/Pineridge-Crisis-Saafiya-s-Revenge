@@ -1,5 +1,6 @@
 extends Node2D
 ## Optional narrative rescue. Keeps its state independent from the Jacobs encounter.
+const Feedback := preload("res://scripts/character_feedback.gd")
 const World = preload("res://scripts/upper_ridge_world.gd")
 const LOT_INDEX := 2
 const FRONT := Vector2(1675, 726)
@@ -40,9 +41,11 @@ func configure(owner_node: Node2D, player_node: Node2D, encounter_node: Node2D) 
 	z_index = 6
 
 func tick(delta: float) -> void:
-	if completed or battle.player_hp <= 0:
-		return
 	if district.level.jacobs.indoors():
+		return
+	var available := not completed and nearby_rear() and battle.world_interaction_allowed() and not battle.inventory_open() and not district.dialogue.open and not meal_open()
+	district.level.jacobs.wheel.show_hint(available, "SPACE  ·  TALK")
+	if completed or battle.player_hp <= 0:
 		return
 	if not started and (hero.position.distance_to(FRONT) < 100.0 or hero.position.distance_to(REAR) < 90.0):
 		started = true
@@ -79,6 +82,7 @@ func interact() -> bool:
 	if not started:
 		started = true
 		stage = "discovered"
+	district.level.jacobs.wheel.show_hint(false)
 	show_current()
 	return true
 
@@ -264,5 +268,4 @@ func _draw() -> void:
 	draw_colored_polygon(burst, Color("#f8e8d9"))
 	draw_string(ThemeDB.fallback_font, anchor + Vector2(-28, 4), "HELP! HELP!", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#371b25"))
 	if nearby_rear():
-		draw_circle(REAR + Vector2(0, 10), 7.0, Color("#327cc2"))
-		draw_string(ThemeDB.fallback_font, REAR + Vector2(-2, 13), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+		Feedback.draw_action_marker(self, REAR + Vector2(0, 13))
