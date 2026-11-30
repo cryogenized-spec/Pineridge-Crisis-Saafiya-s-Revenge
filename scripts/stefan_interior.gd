@@ -33,7 +33,35 @@ const UPPER_FURNITURE := [
 	[Rect2(560, 75, 79, 100), "bed"], [Rect2(70, 245, 80, 105), "bed"],
 	[Rect2(234, 245, 80, 105), "bed"], [Rect2(385, 245, 115, 40), "bath"]
 ]
+# Stylized domestic partitions: openings remain generous for arcade navigation.
+const GROUND_PARTITIONS := [
+	Rect2(35, 205, 150, 8), Rect2(245, 205, 155, 8), Rect2(460, 205, 225, 8),
+	Rect2(355, 35, 8, 72), Rect2(355, 165, 8, 40),
+	Rect2(225, 215, 8, 77), Rect2(225, 352, 8, 53),
+	Rect2(465, 215, 8, 76), Rect2(465, 352, 8, 53)
+]
+const UPPER_PARTITIONS := [
+	Rect2(35, 205, 175, 8), Rect2(270, 205, 230, 8), Rect2(560, 205, 125, 8),
+	Rect2(355, 35, 8, 72), Rect2(355, 165, 8, 40),
+	Rect2(355, 215, 8, 77), Rect2(355, 352, 8, 53),
+	Rect2(545, 215, 8, 75), Rect2(545, 352, 8, 53)
+]
+# One generic, scripted room prop; no separate combat or destruction simulation.
+const ROOM_DOOR := Rect2(501, 205, 59, 8)
+var room_door_state := "closed"
 var floor_number := 0
+
+func partitions() -> Array:
+	return UPPER_PARTITIONS if floor_number == 2 else GROUND_PARTITIONS
+
+func set_room_door_state(value: String) -> void:
+	if value not in ["closed", "open", "changed"]:
+		return
+	room_door_state = value
+	queue_redraw()
+
+func near_room_door(point: Vector2) -> bool:
+	return floor_number == 2 and point.distance_to(VIEW.position + ROOM_DOOR.get_center()) < 29.0
 
 func show_floor(number: int) -> void:
 	floor_number = clampi(number, 0, 2)
@@ -51,6 +79,11 @@ func blocked(point: Vector2, radius: float = 7.0) -> bool:
 		var footprint: Rect2 = item[0]
 		if footprint.grow(radius).has_point(local):
 			return true
+	for wall in partitions():
+		if Rect2(wall).grow(radius).has_point(local):
+			return true
+	if floor_number == 2 and room_door_state == "closed" and ROOM_DOOR.grow(radius).has_point(local):
+		return true
 	return false
 
 func near_entry(point: Vector2) -> bool:
@@ -79,11 +112,29 @@ func _draw() -> void:
 		if item[1] == "bed" or item[1] == "sofa":
 			draw_rect(rect.grow(-5), Color("#908393"))
 			draw_rect(Rect2(rect.position + Vector2(7, 7), Vector2(rect.size.x - 14, 13)), PAPER)
+	for wall in partitions():
+		draw_rect(wall, WALL)
+		draw_rect(wall, PAPER, false, 1.0)
+	if floor_number == 2:
+		draw_room_door()
 	draw_rect(FLOOR, WALL, false, 5.0)
 	if floor_number == 1:
 		draw_marker(ENTRY, "EXIT")
 	draw_marker(LANDING, "UPSTAIRS" if floor_number == 1 else "DOWNSTAIRS")
 	draw_set_transform(Vector2.ZERO)
+
+func draw_room_door() -> void:
+	if room_door_state == "closed":
+		draw_rect(ROOM_DOOR, TIMBER)
+		draw_rect(ROOM_DOOR, WALL, false, 1.5)
+		draw_circle(ROOM_DOOR.get_center(), 2.0, PAPER)
+		draw_marker(ROOM_DOOR.get_center(), "E · CHECK")
+	elif room_door_state == "changed":
+		draw_rect(ROOM_DOOR, Color("#a49079"), false, 1.5)
+		draw_rect(Rect2(ROOM_DOOR.position, Vector2(8, 22)), TIMBER)
+	else:
+		draw_rect(Rect2(ROOM_DOOR.position, Vector2(8, 31)), TIMBER)
+		draw_rect(Rect2(ROOM_DOOR.position, Vector2(8, 31)), WALL, false, 1.0)
 
 func draw_marker(at: Vector2, words: String) -> void:
 	Feedback.draw_action_marker(self, at)
