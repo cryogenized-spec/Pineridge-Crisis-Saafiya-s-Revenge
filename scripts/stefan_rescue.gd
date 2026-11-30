@@ -140,6 +140,8 @@ func on_event_expired(event_id: String) -> void:
 		"frida_status":
 			if frida == "waiting":
 				frida = "critical"
+				if interior.room_door_state == "closed":
+					interior.set_room_door_state("changed")
 				resident_notice("frida", "Help!")
 		"brother_status":
 			if brother == "waiting":
@@ -179,6 +181,8 @@ func objective() -> String:
 			return "E  ·  Return outside"
 		if interior.near_landing(hero.position):
 			return "E  ·  " + ("Downstairs" if interior.floor_number == 2 else "Upstairs")
+		if interior.near_room_door(hero.position) and interior.room_door_state == "closed":
+			return "E  ·  Check the room"
 		return "SPACE / E  ·  Speak to resident" if not resident_target.is_empty() else "Explore the household"
 	if access_granted and not completed and hero.position.distance_to(PORCH) < 29.0:
 		return "E  ·  Enter Stefan’s house"
@@ -198,6 +202,8 @@ func interact() -> bool:
 			leave_house()
 		elif interior.near_landing(hero.position):
 			change_floor("upper" if interior.floor_number == 1 else "ground")
+		elif interior.near_room_door(hero.position) and interior.room_door_state == "closed":
+			page("Frida", "Is someone there?", [reply("It’s Saafiya. I’m here to help.", open_resident_room), reply("Continue", district.dialogue.close)])
 		else:
 			update_residents(0.0)
 			if not resident_target.is_empty():
@@ -354,10 +360,16 @@ func change_floor(destination: String) -> void:
 	moved_floor.emit(Interior.VIEW.position + Interior.LANDING + Vector2(0, -32))
 	update_residents(0.0)
 
+func open_resident_room() -> void:
+	interior.set_room_door_state("open")
+	district.dialogue.close()
+
 func aid_frida() -> void:
 	if frida not in ["waiting", "critical"]:
 		return
 	clock.cancel("frida_status")
+	if interior.room_door_state == "closed":
+		interior.set_room_door_state("open")
 	frida = "safe" if frida == "waiting" else "critical_rescued"
 	resident_notice("frida", "Thank you.")
 	finish_or_close()
@@ -474,6 +486,7 @@ func restore_outcome() -> void:
 	meal_minutes = int(saved.get("meal_minutes", 0))
 	access_granted = bool(saved.get("access_granted", false))
 	clock.restore(saved.get("clock", {}))
+	interior.set_room_door_state(str(saved.get("room_door_state", "closed")))
 	if access_granted:
 		open_family_gate()
 
@@ -481,7 +494,8 @@ func record_outcome() -> void:
 	var records := Chapter.optional_outcomes(get_tree())
 	records[KEY] = {"stage": stage, "started": started, "frida": frida, "brother": brother, "stefan": stefan,
 		"bones": bones, "ivan_trust": ivan_trust, "daughter_trust": daughter_trust, "access_granted": access_granted,
-		"cpf_morale": cpf_morale, "rewarded": rewarded, "meal_minutes": meal_minutes, "clock": clock.snapshot()}
+		"cpf_morale": cpf_morale, "rewarded": rewarded, "meal_minutes": meal_minutes, "clock": clock.snapshot(),
+		"room_door_state": interior.room_door_state}
 	get_tree().root.set_meta(Chapter.OUTCOME_KEY, records)
 
 func abandon_on_exit() -> void:
