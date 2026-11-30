@@ -1,6 +1,7 @@
 extends Node2D
 ## Optional narrative rescue. Keeps its state independent from the Jacobs encounter.
 signal moved_floor(destination: Vector2)
+const Chapter := preload("res://scripts/chapter_state.gd")
 const Interior := preload("res://scripts/stefan_interior.gd")
 const Clock := preload("res://scripts/mission_event_clock.gd")
 const Actor := preload("res://scripts/actor.gd")
@@ -78,6 +79,7 @@ func _ready() -> void:
 	add_resident("brother", 2, Vector2(192, 353), Color("#c2a676"), Color("#70849d"))
 	add_resident("ivan", 2, Vector2(625, 290), Color("#544138"), Color("#8b9b76"))
 	add_resident("daughter", 1, Vector2(180, 351), Color("#d6b778"), Color("#a8b5ae"))
+	restore_outcome()
 
 func add_resident(id: String, floor_id: int, at: Vector2, hair_color: Color, clothing: Color) -> void:
 	var actor := Actor.new()
@@ -310,14 +312,17 @@ func reject_contact() -> void:
 func start_rescue() -> void:
 	access_granted = true
 	stage = "rescue"
+	open_family_gate()
+	district.dialogue.close()
+	district.level.jacobs.notify("The family has opened the front gate. Enter at the house.")
+
+func open_family_gate() -> void:
 	for panel in district.world.access_points:
 		if panel.kind == "gate" and panel.lot == World.SOUTH_LOTS[LOT_INDEX]:
 			panel.locked = false
 			panel.open = true
 			district.world.queue_redraw()
 			break
-	district.dialogue.close()
-	district.level.jacobs.notify("The family has opened the front gate. Enter at the house.")
 
 func indoors() -> bool:
 	return is_instance_valid(interior) and interior.floor_number > 0
@@ -450,12 +455,34 @@ func close_meal_art() -> void:
 func meal_open() -> bool:
 	return is_instance_valid(meal_layer)
 
+func restore_outcome() -> void:
+	var records := Chapter.optional_outcomes(get_tree())
+	var saved: Dictionary = records.get(KEY, {})
+	if saved.is_empty() or str(saved.get("stage", "")) in ["ignored", "abandoned"]:
+		return
+	stage = str(saved.get("stage", "undiscovered"))
+	started = bool(saved.get("started", stage != "undiscovered"))
+	completed = stage == "complete"
+	frida = str(saved.get("frida", "waiting"))
+	brother = str(saved.get("brother", "waiting"))
+	stefan = str(saved.get("stefan", "waiting"))
+	bones = str(saved.get("bones", "unresolved"))
+	ivan_trust = int(saved.get("ivan_trust", 0))
+	daughter_trust = int(saved.get("daughter_trust", 0))
+	cpf_morale = int(saved.get("cpf_morale", 0))
+	rewarded = bool(saved.get("rewarded", false))
+	meal_minutes = int(saved.get("meal_minutes", 0))
+	access_granted = bool(saved.get("access_granted", false))
+	clock.restore(saved.get("clock", {}))
+	if access_granted:
+		open_family_gate()
+
 func record_outcome() -> void:
-	var records: Dictionary = get_tree().root.get_meta("pineridge_optional_outcomes", {})
-	records[KEY] = {"stage": stage, "frida": frida, "brother": brother, "stefan": stefan,
+	var records := Chapter.optional_outcomes(get_tree())
+	records[KEY] = {"stage": stage, "started": started, "frida": frida, "brother": brother, "stefan": stefan,
 		"bones": bones, "ivan_trust": ivan_trust, "daughter_trust": daughter_trust, "access_granted": access_granted,
 		"cpf_morale": cpf_morale, "rewarded": rewarded, "meal_minutes": meal_minutes, "clock": clock.snapshot()}
-	get_tree().root.set_meta("pineridge_optional_outcomes", records)
+	get_tree().root.set_meta(Chapter.OUTCOME_KEY, records)
 
 func abandon_on_exit() -> void:
 	if completed:
