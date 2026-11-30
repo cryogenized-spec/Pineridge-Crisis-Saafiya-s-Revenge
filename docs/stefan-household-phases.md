@@ -17,9 +17,9 @@ Player sequence: approach property, notice deceased dog and debris, investigate 
 
 ## Phase 2 — walkable domestic environment and event clock
 Player sequence: family grants entry, explore a modest two-storey home and transition between floors.
-- Implemented an exploration-only blockout (`scripts/stefan_interior.gd`) with the approved room groups, provisional vector furnishings, outer bounds and furniture collision, existing shared player/camera, ground-floor entry/exit and stairs between both floors. No final wall partitions, final OVA background, or bespoke character integration yet.
-- Physical floor navigation now replaces the dialogue-only floor switches. Access permission and physical interior state are separate. Existing story interactions remain floor-level dialogue placeholders.
-- Clock foundation implemented in `scripts/mission_event_clock.gd`: named, one-shot, cancellable events, snapshot/restore API and a single advance source. The rescue uses existing provisional status deadlines. Simulation advances elsewhere in the active chapter after discovery; modal dialogue, inventory and action wheel pause it, as does real pause. Floor selection no longer injects extra time. The walkable room-zoning blockout is implemented; scene-object event bindings and detailed interior art are still outstanding.
+- Implemented an exploration-only blockout (`scripts/stefan_interior.gd`) with the approved room groups, provisional vector furnishings, outer bounds and furniture collision, existing shared player/camera, ground-floor entry/exit and stairs between both floors. Provisional collidable wall partitions and a scripted room prop have been added. Final OVA backgrounds and bespoke character artwork are still pending.
+- Physical floor navigation now replaces the dialogue-only floor switches. Access permission and physical interior state are separate. Family interactions now require approaching the appropriate in-world civilian; placeholder art remains.
+- Clock foundation implemented in `scripts/mission_event_clock.gd`: named, one-shot, cancellable events, snapshot/restore API and a single advance source. The rescue uses existing provisional status deadlines. Simulation advances elsewhere in the active chapter after discovery; modal dialogue, inventory and action wheel pause it, as does real pause. Floor selection no longer injects extra time. The walkable room-zoning blockout and a first scripted visual/collision state binding are implemented; detailed interior art remains outstanding.
 - Timed event consequences update the actual simulated object state and presentation, not just a line of dialogue. Door state, visual appearance and collision agree; completed or canceled events do not fire later. Provide deterministic test hooks.
 - Current 180s and 240s values are prototype placeholders, not approved balance. No visible countdown; use narrative and audiovisual feedback.
 - Verify: transitions preserve player inventory/health, do not duplicate entities, and remain valid after returning to the street. Door/object state changes are visible and consistent across floors.
@@ -27,7 +27,8 @@ Player sequence: family grants entry, explore a modest two-storey home and trans
 ## Phase 3 — upper-floor family emergency
 Player sequence: encounter unfolding disturbance, find Frida and the injured brother, use existing interaction mechanics to pursue a resolution. The family emergency can advance without the player.
 - Integrate generic arcade NPC states and the existing action-wheel/feedback APIs, rather than building a separate combat system. Frida's room event, the brother's medical condition, and remaining household threats are independent fictional state variables.
-- A pending scripted door event may be canceled if the associated NPC event is resolved; if it expires, update the door's art and collision and transition the affected story state. Avoid equating expiry with an automatic death; provide an explicitly tested subsequent story state.
+- The placeholder civilian cast appears on the appropriate floors, with contextual dialogue, independent aid outcomes and temporary state feedback. No additional antagonist simulation is implemented in this pass.
+- A pending scripted door event may be canceled if the associated NPC event is resolved; if it expires, update the door's art and collision and transition the affected story state. Avoid equating expiry with an automatic death; provide a subsequent story state. The initial scripted room prop now changes its visible state and collision when its associated event expires, or opens through resident dialogue. Automated coverage has been added; the newest combined changes await validation.
 - Use existing medkit/resource rules where applicable; the brother's timely assistance changes his outcome. Late help, interrupted intervention, withdrawal and partial rescue must have distinct outcomes.
 - Verify: interrupted and expired events, off-floor advancement, late assistance, no duplicate transitions, accessible input and no forced single resolution.
 
@@ -47,6 +48,7 @@ Player sequence: find Stefan, account for family members, conclude rescue, accep
 - Verify: accept/decline, partial outcome, cutscene fallback, modal controls, one-time reward, interrupted scene and restart.
 
 ## Phase 6 — campaign integration and regression
+- Household outcome snapshots now travel with the existing chapter state; title-return saves and screen-entry rollback use the same outcome store. A completed meal cannot be awarded again on restoration. Later faction and community consumers remain unimplemented.
 - Carry household results, Ivan trust, CPF confidence and Bones' outcome through existing campaign persistence. Connect to abstract faction/community difficulty and later mall narrative, not a temporary wanted-star reset.
 - Ignoring the mission and abandoning after discovery are different outcomes. The wider story remains coherent without a perfect rescue.
 - Validate fresh run, continue/retry, chapter transition, other optional mission, outcome serialization and downstream effects.
