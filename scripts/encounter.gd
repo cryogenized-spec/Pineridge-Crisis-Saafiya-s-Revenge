@@ -89,16 +89,16 @@ const SLING_POSES := {
 	6:preload("res://assets/characters/reactions/slingshot_06.png"),
 	10:preload("res://assets/characters/reactions/slingshot_10.png")
 }
-const HERO_SWIPE := preload("res://assets/characters/sprite_kit/saafiya_swipe.png")
+const HERO_SWIPE := preload(Actor.HERO_SPRITES + "saafiya_swipe.png")
 const BOWIE_SWIPES := [
-	preload("res://assets/characters/sprite_kit/saafiya_bowie_swipe_0.png"),
-	preload("res://assets/characters/sprite_kit/saafiya_bowie_swipe_1.png"),
-	preload("res://assets/characters/sprite_kit/saafiya_bowie_swipe_2.png"),
-	preload("res://assets/characters/sprite_kit/saafiya_bowie_swipe_3.png"),
+	preload(Actor.HERO_SPRITES + "saafiya_bowie_swipe_0.png"),
+	preload(Actor.HERO_SPRITES + "saafiya_bowie_swipe_1.png"),
+	preload(Actor.HERO_SPRITES + "saafiya_bowie_swipe_2.png"),
+	preload(Actor.HERO_SPRITES + "saafiya_bowie_swipe_3.png"),
 ]
 const BLADE_STAGGER := 0.55
 const BLADE_RECOIL := 14.0
-const HERO_PICKUP := preload("res://assets/characters/sprite_kit/saafiya_pickup.png")
+const HERO_PICKUP := preload(Actor.HERO_SPRITES + "saafiya_pickup.png")
 const RIFLE_VOLLEY := [0.48, 0.26, 0.26]
 const KNIFE_RADIUS := 33.0
 var shots: Array[Dictionary] = []
