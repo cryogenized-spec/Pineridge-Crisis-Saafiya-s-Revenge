@@ -28,6 +28,7 @@ var gait := 0
 var gait_time := 0.0
 var people_sheets := {}
 var selection: ItemList
+var hovered_entry := -1
 var caption: Label
 var subtitle: Label
 var movement: Label
@@ -139,6 +140,7 @@ func show_mode(equipment: bool) -> void:
 	preview_world.process_mode = Node.PROCESS_MODE_INHERIT if gear_mode else Node.PROCESS_MODE_DISABLED
 	for part in preview_parts:
 		part.visible = gear_mode
+	set_hovered_entry(-1)
 	selection.clear()
 	for row in Art.CATALOGUE if gear_mode else Art.PEOPLE:
 		selection.add_item(row.label if gear_mode else row.name)
@@ -147,6 +149,7 @@ func show_mode(equipment: bool) -> void:
 		else "← / → rotate   ·   ↑ / ↓ select   ·   1 idle   ·   2 walk   ·   3 run   ·   Esc close")
 
 func choose(index: int) -> void:
+	set_hovered_entry(-1)
 	var active := posmod(index, selection.item_count)
 	selection.select(active)
 	selection.ensure_current_is_visible()
@@ -169,6 +172,15 @@ func choose(index: int) -> void:
 		caption.text = person.name
 		subtitle.text = "%s body  ·  %s" % [str(person.body).capitalize(), str(person.hair).replace("_", " ").capitalize()]
 		update_cast()
+
+func set_hovered_entry(index: int) -> void:
+	if index == hovered_entry:
+		return
+	if hovered_entry >= 0:
+		selection.set_item_custom_bg_color(hovered_entry, Color.TRANSPARENT)
+	hovered_entry = index
+	if hovered_entry >= 0:
+		selection.set_item_custom_bg_color(hovered_entry, Color("#83504e"))
 
 func update_cast() -> void:
 	var person: Dictionary = Art.PEOPLE[cast_index]
@@ -195,6 +207,13 @@ func _process(delta: float) -> void:
 		update_cast()
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		var local: Vector2 = selection.get_global_transform_with_canvas().affine_inverse() * event.position
+		var index := -1
+		if local.y >= 0 and local.y < selection.size.y:
+			index = selection.get_item_at_position(Vector2(12.0, local.y), true)
+		set_hovered_entry(index)
+		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.keycode:
@@ -206,6 +225,10 @@ func _input(event: InputEvent) -> void:
 				update_cast()
 		KEY_UP, KEY_DOWN:
 			choose((gear_index if gear_mode else cast_index) + (-1 if event.keycode == KEY_UP else 1))
+		KEY_ENTER, KEY_KP_ENTER:
+			if hovered_entry < 0:
+				return
+			choose(hovered_entry)
 		KEY_1, KEY_2, KEY_3:
 			gait = event.keycode - KEY_1
 			if not gear_mode:

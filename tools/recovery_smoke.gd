@@ -15,11 +15,17 @@ func wait_for_screen(path: String) -> void:
 			return
 	assert(false, "The requested screen did not open")
 
-func press_escape() -> void:
-	var key := InputEventKey.new()
-	key.keycode = KEY_ESCAPE
-	key.pressed = true
-	root.push_input(key)
+func press_key(code: Key) -> void:
+	for down in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.pressed = down
+		root.push_input(key, true)
+
+func move_pointer(at: Vector2) -> void:
+	var mouse := InputEventMouseMotion.new()
+	mouse.position = at
+	root.push_input(mouse, true)
 
 func go_through_death(battle: Node, cry_first: bool) -> void:
 	var menu: CanvasLayer = battle.campaign_overlay
@@ -54,15 +60,23 @@ func run() -> void:
 	battle.set_physics_process(false)
 	var menu: CanvasLayer = battle.campaign_overlay
 	battle.toggle_inventory()
-	press_escape()
+	press_key(KEY_ESCAPE)
 	assert(paused and menu.pause_screen.visible and battle.inventory_open())
-	press_escape()
+	await process_frame
+	var title_button: Button = menu.pause_buttons[1]
+	var resume_button: Button = menu.pause_buttons[0]
+	move_pointer(Vector2(4.0, title_button.get_global_rect().get_center().y))
+	assert(paused and title_button.has_focus())
+	press_key(KEY_ESCAPE)
 	assert(not paused and not menu.pause_screen.visible and battle.inventory_open())
 	battle.toggle_inventory()
 	battle.sheet.toggle()
-	press_escape()
+	press_key(KEY_ESCAPE)
 	assert(paused and battle.sheet.open)
-	menu.resume()
+	move_pointer(Vector2(4.0, resume_button.get_global_rect().get_center().y))
+	assert(resume_button.has_focus())
+	press_key(KEY_ENTER)
+	assert(not paused and battle.sheet.open)
 	battle.sheet.toggle()
 
 	battle.inventory.cash_rand = 125
@@ -75,7 +89,7 @@ func run() -> void:
 	battle.set_physics_process(false)
 	battle.inventory.cash_rand = 260
 	go_through_death(battle, true)
-	battle.campaign_overlay.continue_button.pressed.emit()
+	press_key(KEY_ENTER)
 	await wait_for_screen(SECOND_SCREEN)
 	battle = current_scene.encounter
 	battle.set_physics_process(false)

@@ -1,18 +1,21 @@
 extends Node2D
 
 const Art = preload("res://scripts/sprite_kit_art.gd")
-const HERO_LOWER_WALK := preload("res://assets/characters/sprite_kit/saafiya_walk_lower.png")
-const HERO_LOWER_RUN := preload("res://assets/characters/sprite_kit/saafiya_run_lower.png")
-const HERO_LOWER_IDLE := preload("res://assets/characters/sprite_kit/saafiya_idle_lower.png")
-const HERO_UPPER := preload("res://assets/characters/sprite_kit/saafiya_upper_poses.png")
-const HERO_DEFEAT := preload("res://assets/characters/sprite_kit/saafiya_defeat.png")
-const CROUCH_IDLE := preload("res://assets/characters/sprite_kit/saafiya_crouch_idle.png")
-const CROUCH_WALK := preload("res://assets/characters/sprite_kit/saafiya_crouch_walk.png")
-const CROUCH_UPPER := preload("res://assets/characters/sprite_kit/saafiya_crouch_upper.png")
-const LEFT_PISTOL := preload("res://assets/characters/sprite_kit/saafiya_left_pistol_standing.png")
-const LEFT_PISTOL_CROUCH := preload("res://assets/characters/sprite_kit/saafiya_left_pistol_crouch.png")
-const RIGHT_OFFHAND := preload("res://assets/characters/sprite_kit/saafiya_right_offhand_standing.png")
-const RIGHT_OFFHAND_CROUCH := preload("res://assets/characters/sprite_kit/saafiya_right_offhand_crouch.png")
+# Switch the complete playable character, including encounter and house gestures.
+const USE_PAINTED_SAAFIYA := true
+const HERO_SPRITES := "res://assets/characters/saafiya_painted_alt/" if USE_PAINTED_SAAFIYA else "res://assets/characters/sprite_kit/"
+const HERO_LOWER_WALK := preload(HERO_SPRITES + "saafiya_walk_lower.png")
+const HERO_LOWER_RUN := preload(HERO_SPRITES + "saafiya_run_lower.png")
+const HERO_LOWER_IDLE := preload(HERO_SPRITES + "saafiya_idle_lower.png")
+const HERO_UPPER := preload(HERO_SPRITES + "saafiya_upper_poses.png")
+const HERO_DEFEAT := preload(HERO_SPRITES + "saafiya_defeat.png")
+const CROUCH_IDLE := preload(HERO_SPRITES + "saafiya_crouch_idle.png")
+const CROUCH_WALK := preload(HERO_SPRITES + "saafiya_crouch_walk.png")
+const CROUCH_UPPER := preload(HERO_SPRITES + "saafiya_crouch_upper.png")
+const LEFT_PISTOL := preload(HERO_SPRITES + "saafiya_left_pistol_standing.png")
+const LEFT_PISTOL_CROUCH := preload(HERO_SPRITES + "saafiya_left_pistol_crouch.png")
+const RIGHT_OFFHAND := preload(HERO_SPRITES + "saafiya_right_offhand_standing.png")
+const RIGHT_OFFHAND_CROUCH := preload(HERO_SPRITES + "saafiya_right_offhand_crouch.png")
 const BOWIE_HELD := preload("res://assets/characters/sprite_kit/saafiya_bowie_held.png")
 const KNIFE_ICON := preload("res://assets/ui/icons/fairbairn_sykes.png")
 const CROWBAR_ICON := preload("res://assets/ui/inventory/crowbar.png")

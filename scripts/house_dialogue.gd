@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Paired portrait dialogue for the optional house story.
 const HERO := preload("res://assets/ui/jacobs_house/saafiya.png")
+const MenuRows := preload("res://scripts/menu_rows.gd")
 const WIDTH := 1164
 const HEIGHT := 391
 const PHOTO_SIZE := Vector2(218, 251)
@@ -87,9 +88,8 @@ func make_button(area: Rect2, action: Callable) -> Button:
 	var button := Button.new()
 	button.position = area.position
 	button.size = area.size
-	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_font_size_override("font_size", 16)
-	for state in ["normal", "hover", "pressed"]:
+	for state in ["normal", "hover", "pressed", "focus"]:
 		var fill := StyleBoxFlat.new()
 		fill.bg_color = Color("#332632") if state == "normal" else Color("#4a3440")
 		fill.border_color = Color("#8d6755") if state == "normal" else Color("#e1aa81")
@@ -97,6 +97,7 @@ func make_button(area: Rect2, action: Callable) -> Button:
 		fill.set_corner_radius_all(4)
 		button.add_theme_stylebox_override(state, fill)
 	button.pressed.connect(action)
+	button.mouse_entered.connect(button.grab_focus)
 	card.add_child(button)
 	return button
 
@@ -129,6 +130,20 @@ func redraw_page() -> void:
 			reply_buttons[i].text = "%d  ·  %s" % [i + 1, replies[i].label]
 	next_button.text = "E  ·  " + (choice if index == pages.size() - 1 else "Continue")
 	close_button.text = "Q  ·  Leave"
+	if replies.is_empty():
+		next_button.grab_focus()
+	else:
+		reply_buttons[0].grab_focus()
+
+func _input(event: InputEvent) -> void:
+	if not open or not event is InputEventMouseMotion:
+		return
+	if close_button.get_global_rect().has_point(event.position):
+		close_button.grab_focus()
+		return
+	var row := MenuRows.button_at(event.position.y, reply_buttons)
+	if row >= 0:
+		reply_buttons[row].grab_focus()
 
 func advance() -> void:
 	if not open or pages[index].has("replies"):

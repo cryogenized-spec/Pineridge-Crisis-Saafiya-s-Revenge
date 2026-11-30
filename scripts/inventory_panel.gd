@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## One drag surface keeps overlapping item footprints and equipment targets in sync.
 const Model := preload("res://scripts/inventory_model.gd")
+const MenuRows := preload("res://scripts/menu_rows.gd")
 const PORTRAIT := preload("res://assets/ui/inventory/saafiya.png")
 const PORTRAIT_BASE := preload("res://assets/ui/inventory/doll_base.png")
 const OUTFIT_LAYERS := {
@@ -34,6 +35,7 @@ const SLOTS := {
 const QUICK := [Rect2(618, 395, 56, 49), Rect2(686, 448, 56, 49),
 	Rect2(618, 501, 56, 49), Rect2(550, 448, 56, 49)]
 const LOOT_START := Vector2(872, 146)
+const LOOT_PANE_LEFT := 841.0
 const CASH_IN := Rect2(878, 495, 112, 34)
 const CASH_OUT := Rect2(1000, 495, 112, 34)
 const CLOSE := Rect2(1106, 28, 38, 34)
@@ -155,7 +157,7 @@ func paint(canvas: Control) -> void:
 	text_at(canvas, Vector2(879, 49), "WALLET   R %d" % model.cash_rand, TEXT, 16)
 	box(canvas, CLOSE, CLOSE.has_point(pointer))
 	center_text(canvas, CLOSE, "×", 23, GOLD)
-	for x in [472, 841]:
+	for x in [472, LOOT_PANE_LEFT]:
 		canvas.draw_line(Vector2(x, 93), Vector2(x, 583), Color("#493640"), 1)
 	text_at(canvas, Vector2(36, 116), "EQUIPPED", GOLD, 15)
 	text_at(canvas, Vector2(502, 116), "CARRIED", GOLD, 15)
@@ -261,10 +263,11 @@ func paint_loot(canvas: Control) -> void:
 	text_at(canvas, Vector2(872, 116), contents_title, GOLD, 15)
 	if contents.is_empty():
 		text_at(canvas, LOOT_START + Vector2(6, 27), "Empty", MUTED, 15)
+	var selected := loot_row_at(pointer)
 	for i in range(contents.size()):
 		var bounds := loot_bounds(i)
 		var entry := contents[i]
-		box(canvas, bounds, bounds.has_point(pointer), true)
+		box(canvas, bounds, i == selected, true)
 		if icons.has(entry.item):
 			draw_icon(canvas, icons[entry.item], Rect2(bounds.position + Vector2(8, 8), Vector2(42, 41)))
 		else:
@@ -330,6 +333,24 @@ func center_text(canvas: Control, area: Rect2, message: String, pixels: int, tin
 
 func loot_bounds(index: int) -> Rect2:
 	return Rect2(LOOT_START + Vector2(0, index * 67), Vector2(260, 56))
+
+func loot_row_at(at: Vector2) -> int:
+	if at.x < LOOT_PANE_LEFT or at.x >= BOARD.x:
+		return -1
+	for i in range(contents.size()):
+		if MenuRows.contains_y(loot_bounds(i), at.y):
+			return i
+	return -1
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not open or not taking.is_valid() or not grabbed.is_empty():
+		return
+	if not (event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER]):
+		return
+	var index := loot_row_at(pointer)
+	if index >= 0:
+		get_viewport().set_input_as_handled()
+		take_entry(index)
 
 func grid_cell(at: Vector2, location: String) -> Vector2i:
 	var origin := BOOT if location == "boot" else BAG
