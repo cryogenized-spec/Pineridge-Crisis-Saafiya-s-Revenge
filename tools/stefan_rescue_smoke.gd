@@ -64,18 +64,30 @@ func run() -> void:
 	assert(level.movement_blocked(Interior.VIEW.position + Vector2(85, 90)))
 	level.encounter.player_hp = 1
 	assert(mission.floor_name == "ground")
-	mission.aid_stefan()
-	level.district.dialogue.close()
+	assert(mission.family.stefan.actor.visible and not mission.family.frida.actor.visible)
+	level.player.position = mission.family.stefan.actor.position
+	mission.tick(0.0)
+	assert(mission.resident_target == "stefan" and mission.talk_nearby())
+	assert(level.district.dialogue.open)
+	level.district.dialogue.choose_reply(0)
+	assert(mission.stefan == "safe" and not level.district.dialogue.open)
 	before = mission.elapsed
 	level.player.position = Interior.VIEW.position + Interior.LANDING
 	assert(mission.interact())
 	assert(mission.floor_name == "upper" and mission.elapsed == before)
 	assert(mission.interior.floor_number == 2 and not level.movement_blocked(level.player.position))
 	assert(level.encounter.player_hp == 1)
-	mission.aid_frida()
-	mission.aid_brother()
+	assert(mission.family.frida.actor.visible and not mission.family.stefan.actor.visible)
+	for id in ["frida", "brother"]:
+		level.player.position = mission.family[id].actor.position
+		mission.tick(0.0)
+		assert(mission.resident_target == id and mission.talk_nearby())
+		level.district.dialogue.choose_reply(0)
 	assert(mission.clock.state("frida_status") == "cancelled" and mission.clock.state("brother_status") == "cancelled")
-	mission.bones_reported()
+	level.player.position = mission.family.ivan.actor.position
+	mission.tick(0.0)
+	assert(mission.resident_target == "ivan" and mission.talk_nearby())
+	level.district.dialogue.choose_reply(0)
 	assert(mission.completed and not mission.rewarded)
 	assert(level.encounter.player_hp == 1)
 	mission.accept_meal()
@@ -94,6 +106,8 @@ func run() -> void:
 	level.player.position = Interior.VIEW.position + Interior.ENTRY
 	assert(mission.interact() and not mission.indoors())
 	assert(level.player.position == Rescue.PORCH and not level.encounter.street_suspended)
+	for id in mission.family:
+		assert(not mission.family[id].actor.visible)
 	Chapter.reset(self)
 	assert(not root.has_meta("pineridge_optional_outcomes"))
 	print("Stefan rescue smoke: discovery, dialogue, rescue, one-time meal and outcome record verified.")
