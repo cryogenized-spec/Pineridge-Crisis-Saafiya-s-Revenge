@@ -2,6 +2,7 @@ extends SceneTree
 
 const Chapter := preload("res://scripts/chapter_state.gd")
 const Rescue := preload("res://scripts/stefan_rescue.gd")
+const Interior := preload("res://scripts/stefan_interior.gd")
 const Clock := preload("res://scripts/mission_event_clock.gd")
 
 func _initialize() -> void:
@@ -54,12 +55,23 @@ func run() -> void:
 	assert(mission.daughter_trust == 0 and gate.locked)
 	mission.start_rescue()
 	assert(mission.access_granted and gate.open and not gate.locked)
+	assert(not mission.indoors())
+	level.player.position = Rescue.PORCH
+	assert(not level.world.fixed_blocked(Rescue.PORCH))
+	assert(mission.interact() and mission.indoors())
+	assert(level.encounter.street_suspended and not level.movement_blocked(level.player.position))
+	assert(level.movement_blocked(Interior.VIEW.position + Vector2(5, 5)))
+	assert(level.movement_blocked(Interior.VIEW.position + Vector2(85, 90)))
 	level.encounter.player_hp = 1
 	assert(mission.floor_name == "ground")
 	mission.aid_stefan()
+	level.district.dialogue.close()
 	before = mission.elapsed
-	mission.change_floor("upper")
+	level.player.position = Interior.VIEW.position + Interior.LANDING
+	assert(mission.interact())
 	assert(mission.floor_name == "upper" and mission.elapsed == before)
+	assert(mission.interior.floor_number == 2 and not level.movement_blocked(level.player.position))
+	assert(level.encounter.player_hp == 1)
 	mission.aid_frida()
 	mission.aid_brother()
 	assert(mission.clock.state("frida_status") == "cancelled" and mission.clock.state("brother_status") == "cancelled")
@@ -75,6 +87,13 @@ func run() -> void:
 	mission.accept_meal()
 	assert(mission.meal_minutes == 30)
 	level.district.dialogue.close()
+	if mission.meal_open():
+		mission.close_meal_art()
+	level.player.position = Interior.VIEW.position + Interior.LANDING
+	assert(mission.interact() and mission.floor_name == "ground")
+	level.player.position = Interior.VIEW.position + Interior.ENTRY
+	assert(mission.interact() and not mission.indoors())
+	assert(level.player.position == Rescue.PORCH and not level.encounter.street_suspended)
 	Chapter.reset(self)
 	assert(not root.has_meta("pineridge_optional_outcomes"))
 	print("Stefan rescue smoke: discovery, dialogue, rescue, one-time meal and outcome record verified.")
