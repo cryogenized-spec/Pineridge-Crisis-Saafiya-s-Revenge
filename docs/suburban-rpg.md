@@ -10,6 +10,20 @@ The street has fenced yards, parking bays, and roofed carports that fade as Saaf
 
 The dog recordings used in Upper Pineridge are German Shepherd Barking by audiopapkin (302356), Free Dog Bark Sound by Dragon Studio (427412) for the Fox Terrier, Barking of a Small Dog by spinopel (393124) for the Jack Russell, and the supplied Pitbull Barking #3 for the Pitbull.
 
+## Driver behaviour and recurring vehicles
+
+Upper Pineridge traffic uses four ordinary driver profiles. Timid drivers hurry away. Cautious drivers tap the brakes and leave slowly. Panicked drivers brake and then accelerate harder. Confrontational drivers pause longer and may get out if Saafiya blocks their way. Patrols use their own reactions.
+
+A direct hit to a civilian vehicle can promote it to the scripted hostile encounter type. The default roll is 10%, checked once per vehicle, with at most one scheduled return per visit. A still-operable marked vehicle may go offscreen and return after 75 seconds from the other side. The game reuses its paint, driver identity and damage, and the returning driver can stop by the incident and confront Saafiya if she is nearby. The visit can end quietly. Civilian return encounters are local to the scene and use the existing driver gestures. There is currently no campaign faction-state binding for these events.
+
+The driving profile order, reaction speeds, brake durations, return chance and delay, confrontation duration, and coast deceleration are in `balance/ridge_traffic.tres`. Bodywork, individual panes, lights, wheel damage and operability use independent arcade states. Loss of control uses the last measured movement, deceleration and a small turn driven by wheel damage. The wreck sweeps against parked cars, buildings, closed gates, road edges and other traffic and can trigger the existing character knockdown. A vehicle disabled while stopped stays in place.
+
+## Dogs and garden art
+
+Dogs choose breed-specific, seeded goals. Yard dogs can wander, sniff, rest or respond to movement by the fence. Working dogs approach with changing offsets and can briefly pause. Sudden noise can startle either type. Visual facing follows the dog's smoothed movement heading with a margin around each direction boundary. The eight breed atlases contain independently rendered views with four gait frames and one still per direction. The animation clock advances with actual travel, so obstacle corrections do not restart it.
+
+The transparent `ridge_vegetation.png` atlas contains twelve painted plant variants, including two trees, hibiscus, bougainvillea, aloe, cycad, croton, strelitzia, ornamental grass, hedge and two verge plants. Their placement keeps gate approaches clear and uses separate ground shadows. The foliage is decorative and static. The existing structural obstacles remain authoritative. `tools/bake_ridge_dogs.py` records the dog asset pipeline and `tools/pack_ridge_vegetation.py` crops the source plant sheet.
+
 ## Police response to an officer down
 
 Upper Pineridge gives each qualifying officer takedown a 25% chance to dispatch one additional marked police vehicle. A successful roll uses the street's single callout for that visit. The responding officer cannot trigger another callout.

@@ -47,6 +47,8 @@ func _ready() -> void:
 	traffic.configure(player,419.0,566.0)
 	traffic.enable_clips = true
 	traffic.enable_patrols = true
+	traffic.ridge_behaviour = true
+	traffic.fixed_vehicle_blocked = world.vehicle_blocked
 	traffic.safe_landing = world.fixed_blocked
 	add_child(traffic)
 	world.traffic=traffic
@@ -363,6 +365,7 @@ func run_smoke() -> void:
 	assert(not can_advance())
 	run_district_smoke()
 	run_police_response_smoke()
+	run_environment_smoke()
 	player.position=World.EXIT_POINT
 	assert(can_advance())
 	assert(ResourceLoader.exists(NEXT_SCENE))
@@ -742,6 +745,112 @@ func run_police_response_smoke() -> void:
 	district.step_police_response(balance.inspection_seconds)
 	assert(not quiet.has("response_stop") and not quiet.get("deploying", false))
 	print("Police response smoke: delayed scene arrival, sight checks, disengagement and reinforcement cap verified.")
+
+func run_environment_smoke() -> void:
+	var first := district.dogs[0]
+	var second := district.dogs[1]
+	assert(first.atlas.get_size() == Vector2(280, 448))
+	assert(first.dog_rng.seed != second.dog_rng.seed)
+	first.facing = 0.0
+	first.direction_row = 0
+	for frame in range(100):
+		first.update_direction(deg_to_rad(25.0 if frame % 2 else 20.0), 1.0 / 60.0)
+		assert(first.direction_row == 0)
+	first.update_direction(PI / 2.0, .5)
+	assert(first.direction_row == 2)
+	player.position = Vector2(700.0, 514.0)
+	var dog_position := first.position
+	first.noise = 0.0
+	first.rethink = 0.0
+	first.intent = first.Intent.REST
+	for frame in range(60):
+		first.advance(1.0 / 60.0)
+	assert(first.position != dog_position and first.enclosure.has_point(first.position))
+	assert(first.position.distance_to(player.position) > 20.0)
+	first.alert(first.home + Vector2(40, 0))
+	assert(first.intent == first.Intent.STARTLE)
+
+	traffic.cars.clear()
+	traffic.road_users.clear()
+	traffic.next_spawn = INF
+	var timid := traffic.make_car(Vector2(400, 410), 1, 100.0, "sedan_silver")
+	var cautious := traffic.make_car(Vector2(400, 505), 1, 100.0, "sedan_silver")
+	var panicked := traffic.make_car(Vector2(400, 598), 1, 100.0, "sedan_silver")
+	cautious.driver_type = "cautious"
+	panicked.driver_type = "panicked"
+	traffic.cars.assign([timid, cautious, panicked])
+	traffic.react_to_gunfire(Vector2(440, 485))
+	assert(timid.hurrying and not cautious.hurrying and panicked.hurrying)
+	assert(panicked.alarm_brake > cautious.alarm_brake and cautious.alarm_brake > 0.0)
+	traffic.step_car(timid, .12)
+	traffic.step_car(cautious, .12)
+	assert(timid.pace > timid.speed and cautious.pace < cautious.speed)
+	var patrol := traffic.make_car(Vector2(440, 420), 1, 100.0, "security")
+	patrol.patrol = "bakkie"
+	traffic.disturb_driver(patrol, patrol.pos, false)
+	assert(not patrol.hurrying and not patrol.has("alarmed"))
+
+	traffic.cars.clear()
+	traffic.balance = traffic.balance.duplicate()
+	traffic.balance.return_chance = 1.0
+	var persistent := traffic.make_car(Vector2(460, 510), 1, 100.0, "sedan_silver")
+	traffic.cars.append(persistent)
+	var struck_at := Vector2(persistent.pos) + Vector2(21, 22)
+	assert(traffic.impact_vehicle(struck_at, Vector2.RIGHT, struck_at).is_finite())
+	assert(persistent.driver_type == "hostile" and persistent.has("incident_x"))
+	assert(persistent.damage.hits == 1)
+	persistent.pos.x = 2550.0
+	traffic._process(.01)
+	assert(traffic.cars.is_empty() and is_same(traffic.pending_return.car, persistent))
+	traffic._process(traffic.balance.return_delay - .5)
+	assert(traffic.cars.is_empty())
+	traffic._process(.51)
+	assert(traffic.cars.size() == 1 and is_same(traffic.cars[0], persistent))
+	assert(persistent.direction == -1 and persistent.damage.hits == 1 and persistent.returning)
+	assert(traffic.pending_return.is_empty())
+	traffic.step_pending_return()
+	assert(traffic.cars.size() == 1)
+	persistent.pos.x = 2350.0
+	traffic._process(.01)
+	assert(traffic.cars.size() == 1 and traffic.pending_return.is_empty())
+
+	traffic.cars.clear()
+	var damaged := traffic.make_car(Vector2(896, 525), 1, 120.0, "sedan_silver")
+	traffic.cars.append(damaged)
+	Traffic.Damage.record_component(damaged.damage, Vector2(.25, .81), 1, -1)
+	Traffic.Damage.record_component(damaged.damage, Vector2(.91, .72), 1, -1)
+	assert(damaged.damage.wheels.size() == 1 and damaged.damage.lights.size() == 1)
+	assert(Traffic.Damage.impaired_speed(damaged.damage) < 1.0 and not traffic.is_disabled(damaged))
+	for hit in range(Traffic.Damage.MOTOR_LIMIT):
+		Traffic.Damage.record_component(damaged.damage, Vector2(.79, .51), 1, -1)
+	assert(traffic.is_disabled(damaged))
+	var start: Vector2 = damaged.pos
+	traffic.step_car(damaged, .06)
+	assert(damaged.pos.x > start.x and damaged.pos.y != start.y)
+	assert(damaged.tilt != 0.0 and damaged.pace < damaged.speed)
+	var wall := Rect2(1030, 510, 10, 110)
+	world.fixed_obstacles.append(wall)
+	for frame in range(180):
+		traffic.step_car(damaged, 1.0 / 60.0)
+	assert(damaged.collision and damaged.pace == 0.0)
+	assert(not Traffic.Coast.body_bounds(Rect2(damaged.pos, traffic.CAR_SIZE), damaged.tilt).intersects(wall))
+	world.fixed_obstacles.pop_back()
+	var parked_wreck := traffic.make_car(Vector2(690, 480), 1, 120.0, "sedan_silver")
+	parked_wreck.road_velocity = Vector2.ZERO
+	parked_wreck.damage.motor = Traffic.Damage.MOTOR_LIMIT
+	traffic.step_car(parked_wreck, .25)
+	assert(parked_wreck.pos == Vector2(690, 480) and parked_wreck.pace == 0.0)
+
+	# Advance several live systems together in the actual first street.
+	traffic.cars.assign([timid, cautious, panicked])
+	var started := Time.get_ticks_usec()
+	for frame in range(300):
+		for dog in district.dogs:
+			dog.advance(1.0 / 60.0)
+		traffic._process(1.0 / 60.0)
+	assert(world.FOLIAGE.get_size() == Vector2(384, 288))
+	print("Upper Ridge environment smoke: canine headings, driver profiles, persistent return, component damage and coast barriers verified.")
+	print("Headless street simulation: 300 updates in %d ms." % roundi((Time.get_ticks_usec() - started) / 1000.0))
 
 func house_test_key(key: Key) -> InputEventKey:
 	var event := InputEventKey.new()

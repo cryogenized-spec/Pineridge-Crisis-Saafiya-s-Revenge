@@ -5,6 +5,8 @@ signal patrol_hit(car: Dictionary)
 
 const Art := preload("res://scripts/environment_art.gd")
 const Damage := preload("res://scripts/vehicle_damage.gd")
+const Coast := preload("res://scripts/vehicle_coast.gd")
+const RIDGE_BALANCE := preload("res://balance/ridge_traffic.tres")
 const Actor := preload("res://scripts/actor.gd")
 const DRIVER_GESTURE := preload("res://assets/characters/reactions/protest_09.png")
 const HORN := preload("res://assets/audio/traffic_horn.wav")
@@ -29,6 +31,12 @@ var chance := RandomNumberGenerator.new()
 var enable_patrols := false
 var enable_clips := false
 var safe_landing: Callable
+var fixed_vehicle_blocked: Callable
+var ridge_behaviour := false
+var balance := RIDGE_BALANCE
+var return_rng := RandomNumberGenerator.new()
+var pending_return: Dictionary = {}
+var return_used := false
 
 func configure(actor: Node2D, first_lane: float, second_lane: float) -> void:
 	avatar = actor
@@ -48,45 +56,120 @@ func react_to_gunfire(at: Vector2) -> void:
 	for car in cars:
 		var center: Vector2 = car.pos + CAR_SIZE * 0.5
 		if not car.has("patrol") and center.distance_to(at) < ALARM_RANGE:
-			car.hurrying = true
+			if ridge_behaviour:
+				disturb_driver(car, at, false)
+			else:
+				car.hurrying = true
 	if at.y > top_lane - ALARM_RANGE and at.y < bottom_lane + ALARM_RANGE:
 		next_spawn = maxf(next_spawn, elapsed + 6.0)
+
+func disturb_driver(car: Dictionary, point: Vector2, direct: bool) -> void:
+	if car.has("patrol") or is_disabled(car):
+		return
+	var first_alarm: bool = not car.get("alarmed", false)
+	car.alarmed = true
+	match car.get("driver_type", "timid"):
+		"cautious":
+			if first_alarm:
+				car.alarm_brake = balance.cautious_brake_seconds
+			car.alarm_speed = balance.cautious_speed
+		"panicked":
+			if first_alarm:
+				car.alarm_brake = balance.panic_brake_seconds
+			car.hurrying = true
+			car.alarm_speed = balance.panic_speed
+		"assertive":
+			car.alarm_speed = 1.03
+			if first_alarm:
+				car.alarm_brake = balance.confrontation_seconds * .37
+		"hostile":
+			car.hurrying = true
+			car.alarm_speed = balance.timid_speed
+			if direct and not return_used and not car.get("returning", false):
+				car.incident_x = point.x
+				return_used = true
+		_:
+			car.hurrying = true
+			car.alarm_speed = balance.timid_speed
 
 func _process(delta: float) -> void:
 	elapsed += delta
 	if elapsed >= next_spawn:
 		next_spawn = elapsed + 15.0 + float(count % 3) * 2.0
-		if cars.size() < 2:
+		var moving_cars := 0
+		for car in cars:
+			moving_cars += int(not (is_disabled(car) or car.get("deploying", false)))
+		if cars.size() < 2 or (ridge_behaviour and moving_cars < 2 and cars.size() < 5):
 			spawn_car()
 	for i in range(cars.size() - 1, -1, -1):
-		if step_car(cars[i], delta):
+		var car := cars[i]
+		if step_car(car, delta):
 			cars.remove_at(i)
+			if car.has("incident_x") and not car.get("returning", false) and not is_disabled(car):
+				pending_return = {"car":car, "at":elapsed + balance.return_delay}
+	step_pending_return()
 	advance_rolls(delta)
 	queue_redraw()
+
+func is_disabled(car: Dictionary) -> bool:
+	return Damage.disabled(car.damage) if ridge_behaviour else int(car.damage.get("hits", 0)) >= STALL_HITS
+
+func step_pending_return() -> void:
+	if pending_return.is_empty() or elapsed < float(pending_return.at):
+		return
+	var car: Dictionary = pending_return.car
+	# Reuse the record and its damage. Only one live copy can return.
+	var heading := -int(car.direction)
+	var entry := entry_position(heading)
+	if not entry_clear(entry):
+		return
+	pending_return = {}
+	car.pos = entry
+	car.direction = heading
+	Damage.flip_orientation(car.damage)
+	car.pace = car.speed
+	car.road_velocity = Vector2(float(heading) * float(car.speed), 0.0)
+	car.waiting = 0.0
+	car.hurrying = false
+	car.alarm_speed = 1.0
+	car.returning = true
+	car.return_stop = clampf(float(car.incident_x) - CAR_SIZE.x * .5, 0.0, LEVEL_WIDTH - CAR_SIZE.x)
+	car.return_wait = balance.return_patience
+	car.clip_seen = {}
+	cars.append(car)
 
 func step_car(car: Dictionary, delta: float) -> bool:
 	var cruise: float = car.speed
 	var investigate: float = float(car.get("investigate",0.0))
 	if investigate > 0.0:
 		car.investigate = maxf(0.0, investigate - delta)
-	var desired := cruise * (1.9 if car.hurrying else (.74 if investigate > 0.0 else 1.0))
-	if car.has("response_stop"):
-		var remaining := absf(float(car.response_stop) - float(car.pos.x))
+	var stop_at: float = car.get("response_stop", car.get("return_stop", INF))
+	var desired := cruise * float(car.get("alarm_speed", 1.9 if car.hurrying else 1.0))
+	if investigate > 0.0 and not car.hurrying:
+		desired *= .74
+	if ridge_behaviour:
+		desired *= Damage.impaired_speed(car.damage)
+		if float(car.get("alarm_brake", 0.0)) > 0.0:
+			car.alarm_brake = maxf(0.0, float(car.alarm_brake) - delta)
+			desired = 0.0
+	if is_finite(stop_at):
+		var remaining := absf(stop_at - float(car.pos.x))
 		desired = minf(desired, maxf(20.0, sqrt(2.0 * 175.0 * remaining))) if remaining > 0.0 else 0.0
-	car.pace = move_toward(float(car.pace), desired, 240.0 * delta)
 	var current := Rect2(car.pos, CAR_SIZE)
-	var next := Rect2(current.position + Vector2(float(car.direction) * car.pace * delta, 0), CAR_SIZE)
-	if car.has("response_stop"):
-		var limit: float = car.response_stop
-		next.position.x = minf(next.position.x, limit) if car.direction > 0 else maxf(next.position.x, limit)
-	var blocked_by_player := is_instance_valid(avatar) and current.merge(next).grow(14.0).has_point(avatar.position)
 	var driver: Actor = car.driver
 	if car.get("deploying", false):
 		return false
-	if int(car.damage.get("hits", 0)) >= STALL_HITS:
+	if is_disabled(car):
+		if ridge_behaviour and not is_instance_valid(driver):
+			return step_uncontrolled(car, delta)
 		if is_instance_valid(driver):
 			update_driver(car, current, false, delta)
 		return false
+	car.pace = move_toward(float(car.pace), desired, 240.0 * delta)
+	var next := Rect2(current.position + Vector2(float(car.direction) * car.pace * delta, 0), CAR_SIZE)
+	if is_finite(stop_at):
+		next.position.x = minf(next.position.x, stop_at) if car.direction > 0 else maxf(next.position.x, stop_at)
+	var blocked_by_player := is_instance_valid(avatar) and current.merge(next).grow(14.0).has_point(avatar.position)
 	var crossing: Array[Actor] = []
 	if blocked_by_player and avatar is Actor and avatar.road_pose < 0.0 and avatar.defeat_elapsed < 0.0:
 		crossing.append(avatar)
@@ -96,13 +179,13 @@ func step_car(car: Dictionary, delta: float) -> bool:
 			crossing.append(body)
 	var needs_brake := false
 	for other in cars:
-		if is_same(other, car) or not (car.get("response", false) or other.get("response", false)):
+		if is_same(other, car) or not (ridge_behaviour or car.get("response", false) or other.get("response", false)):
 			continue
 		if next.grow(5.0).intersects(Rect2(other.pos, CAR_SIZE)):
 			needs_brake = true
 			break
 	for body in crossing:
-		if car.hurrying and enable_clips and car.pace >= cruise * 1.45:
+		if not needs_brake and car.hurrying and enable_clips and car.pace >= cruise * 1.45:
 			var offered: Dictionary = car.get("clip_seen", {})
 			if not offered.has(body.get_instance_id()):
 				offered[body.get_instance_id()] = chance.randf() < .68
@@ -121,18 +204,60 @@ func step_car(car: Dictionary, delta: float) -> bool:
 			step_out(car, current)
 	elif not blocked_by_player:
 		car.waiting = 0.0
+	var confronting := step_return_visit(car, current, delta)
 	if is_instance_valid(driver):
-		update_driver(car, current, needs_brake and not car.hurrying, delta)
-	elif not needs_brake:
+		update_driver(car, current, confronting or (needs_brake and not car.hurrying), delta)
+	elif not is_instance_valid(car.driver) and not needs_brake:
 		car.pos = next.position
+	car.road_velocity = (Vector2(car.pos) - current.position) / maxf(delta, .001)
+	return outside_road(car)
+
+func step_return_visit(car: Dictionary, rect: Rect2, delta: float) -> bool:
+	if not car.has("return_stop") or not is_equal_approx(float(car.pos.x), float(car.return_stop)):
+		return false
+	car.return_wait -= delta
+	if car.return_wait <= 0.0:
+		car.erase("return_stop")
+		return false
+	var nearby := is_instance_valid(avatar) and avatar.position.distance_to(rect.get_center()) < 112.0
+	if nearby and not is_instance_valid(car.driver):
+		step_out(car, rect)
+		car.waiting = EXIT_AFTER
+		car.return_wait = minf(float(car.return_wait), balance.confrontation_seconds)
+	return nearby and is_instance_valid(car.driver)
+
+func outside_road(car: Dictionary) -> bool:
 	return car.pos.x < -170.0 or car.pos.x > LEVEL_WIDTH + 170.0
+
+func step_uncontrolled(car: Dictionary, delta: float) -> bool:
+	if not car.has("coast_velocity"):
+		Coast.start(car)
+	var velocity: Vector2 = car.coast_velocity
+	var swept := Coast.step(car, delta, balance.coast_braking, coast_blocked)
+	if enable_clips and velocity.length() > 86.0 and swept.size != CAR_SIZE:
+		var candidates := road_users.duplicate()
+		if avatar is Actor and not candidates.has(avatar):
+			candidates.append(avatar)
+		for body in candidates:
+			if is_instance_valid(body) and body.visible and body.down_phase < 0.0 and body.road_pose < 0.0 \
+					and body.defeat_elapsed < 0.0 and swept.grow(5.0).has_point(body.position):
+				begin_roll(body, car)
+	return outside_road(car)
+
+func coast_blocked(area: Rect2, car: Dictionary) -> bool:
+	if fixed_vehicle_blocked.is_valid() and fixed_vehicle_blocked.call(area):
+		return true
+	for other in cars:
+		if not is_same(other, car) and area.intersects(Rect2(other.pos, CAR_SIZE)):
+			return true
+	return false
 
 func door(rect: Rect2, direction: int) -> Vector2:
 	return rect.get_center() + Vector2(direction * 11, direction * (rect.size.y * .5 + 4))
 
 func step_out(car: Dictionary, rect: Rect2) -> void:
 	var driver := Actor.new()
-	driver.wardrobe_index = 9
+	driver.wardrobe_index = car.driver_look
 	driver.action_atlas = DRIVER_GESTURE
 	driver.z_index = 3
 	driver.position = door(rect, car.direction)
@@ -160,11 +285,16 @@ func update_driver(car: Dictionary, rect: Rect2, waiting: bool, delta: float) ->
 
 func spawn_car() -> void:
 	var heading := 1 if count % 2 == 0 else -1
-	var y := top_lane if heading == 1 else bottom_lane
-	var x := -126.0 if heading == 1 else LEVEL_WIDTH + 24.0
+	var entry := entry_position(heading)
+	if not entry_clear(entry):
+		return
 	var cruise := float(107 + (count % 4) * 11)
-	cars.append(make_car(Vector2(x, y), heading, cruise,
+	cars.append(make_car(entry, heading, cruise,
 		"security" if count % 5 == 4 else MODELS[count % MODELS.size()]))
+	var car := cars[-1]
+	if ridge_behaviour and not balance.driver_order.is_empty():
+		car.driver_type = balance.driver_order[count % balance.driver_order.size()]
+		car.driver_look = [9, 3, 6, 11][count % 4]
 	if enable_patrols and count % 5 in [2, 4]:
 		cars[-1].patrol = "k9" if count % 5 == 4 else "bakkie"
 		cars[-1].model = "security"
@@ -172,16 +302,26 @@ func spawn_car() -> void:
 
 func make_car(point: Vector2, heading: int, cruise: float, model: String) -> Dictionary:
 	return {"pos":point, "direction":heading, "speed":cruise, "pace":cruise, "model":model,
-		"hurrying":false, "waiting":0.0, "gesture":0.0, "driver":null, "damage":{}}
+		"footprint_size":CAR_SIZE, "road_velocity":Vector2(float(heading) * cruise, 0),
+		"hurrying":false, "waiting":0.0, "gesture":0.0,
+		"driver":null, "driver_look":9, "damage":{}}
+
+func entry_position(heading: int) -> Vector2:
+	return Vector2(-126.0, top_lane) if heading > 0 else Vector2(LEVEL_WIDTH + 24.0, bottom_lane)
+
+func entry_clear(entry: Vector2) -> bool:
+	var entry_area := Rect2(entry, CAR_SIZE).grow(32.0)
+	for car in cars:
+		if entry_area.intersects(Rect2(car.pos, CAR_SIZE)):
+			return false
+	return true
 
 func spawn_police_response(scene: Vector2) -> Dictionary:
 	var heading := 1 if scene.x < LEVEL_WIDTH * 0.5 else -1
 	# Use the road interior so the stopped cruiser clears pavement pedestrians.
 	var entry := Vector2(-126.0, top_lane - 5.0) if heading > 0 else Vector2(LEVEL_WIDTH + 24.0, lerpf(top_lane, bottom_lane, 0.60))
-	var entry_area := Rect2(entry, CAR_SIZE).grow(32.0)
-	for car in cars:
-		if entry_area.intersects(Rect2(car.pos, CAR_SIZE)):
-			return {}
+	if not entry_clear(entry):
+		return {}
 	var car := make_car(entry, heading, 124.0, "security")
 	car.patrol = "bakkie"
 	car.response = true
@@ -241,24 +381,38 @@ func advance_rolls(delta: float) -> void:
 
 func blocked(p: Vector2, radius: float = 7.0) -> bool:
 	for car in cars:
-		if Rect2(Vector2(car.pos), CAR_SIZE).grow(radius).has_point(p):
+		if Coast.body_bounds(Rect2(car.pos, CAR_SIZE), float(car.get("tilt", 0.0))).grow(radius).has_point(p):
 			return true
 	return false
 
 func impact_vehicle(contact: Vector2, heading: Vector2, aim: Vector2) -> Vector2:
 	for car in cars:
-		var hit := Damage.impact(Rect2(car.pos, CAR_SIZE), car.model, car.direction,
-			contact, heading, aim, car.damage)
+		var rect := Rect2(car.pos, CAR_SIZE)
+		var turn := float(car.get("tilt", 0.0))
+		var pivot := rect.get_center()
+		var local_contact := pivot + (contact - pivot).rotated(-turn)
+		var local_aim := pivot + (aim - pivot).rotated(-turn) if aim.is_finite() else aim
+		var hit := Damage.impact(rect, car.model, car.direction,
+			local_contact, heading.rotated(-turn), local_aim, car.damage)
 		if hit.is_finite():
 			if car.has("patrol") and not car.get("deploying", false):
 				patrol_hit.emit(car)
+			elif ridge_behaviour and not car.has("patrol"):
+				if not return_used and not car.get("returning", false) and not car.get("direct_checked", false):
+					car.direct_checked = true
+					if return_rng.randf() < balance.return_chance:
+						car.driver_type = "hostile"
+				disturb_driver(car, pivot, true)
 			queue_redraw()
-			return hit
+			return pivot + (hit - pivot).rotated(turn)
 	return Damage.MISS
 
 func _draw() -> void:
 	for car in cars:
 		var bounds := Rect2(car.pos, CAR_SIZE)
+		var tilt: float = car.get("tilt", 0.0)
+		var chassis_center := bounds.get_center()
+		draw_set_transform(chassis_center - chassis_center.rotated(tilt), tilt)
 		Art.vehicle(self, bounds, "police_" + str(car.patrol) if car.has("patrol") else car.model, car.direction)
 		Damage.draw(self, bounds, car.model, car.direction, car.damage)
 		if car.has("patrol"):
@@ -278,8 +432,9 @@ func _draw() -> void:
 					if car.patrol == "k9" and car.get("rear_open",false):
 						var rear := pivot - Vector2(car.direction*25,0)
 						draw_line(rear,rear+Vector2(-11,side*12),Color("#7997aa"),5,true)
-		if int(car.damage.get("hits", 0)) >= STALL_HITS:
+		if is_disabled(car):
 			Damage.draw_vapor(self, bounds, car.direction, elapsed)
+		draw_set_transform(Vector2.ZERO)
 		var driver: Actor = car.driver
 		if is_instance_valid(driver) and car.waiting >= EXIT_AFTER and not car.hurrying:
 			draw_complaint(driver.position + Vector2(0, -27), floori(car.gesture / 2.4) % 3)
