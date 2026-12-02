@@ -40,6 +40,7 @@ jobs:
           python3 tools/sprite_kit/verify_blender_prerender.py \
             --input art_prototypes/saafiya/blender_source_baseline --mode qa
       - name: Upload visual review (do not deploy or activate)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: saafiya-blender-reference-baseline
