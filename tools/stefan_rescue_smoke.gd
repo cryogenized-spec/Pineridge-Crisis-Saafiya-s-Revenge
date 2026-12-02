@@ -32,6 +32,11 @@ func run() -> void:
 	level.district.set_process(false)
 	level.encounter.set_physics_process(false)
 	assert(level.district.dogs[7 - 1].deceased)
+	for id in mission.family:
+		var resident: Dictionary = mission.family[id]
+		assert(is_instance_valid(resident.art) and resident.art.texture != null)
+		assert(ResourceLoader.exists(Rescue.FAMILY_FALLBACK + str(id) + "_portrait.svg"))
+	assert(mission.daughter_art.texture != null)
 	level.player.position = Rescue.FRONT
 	mission.tick(0.1)
 	assert(mission.started and mission.stage == "discovered")
@@ -43,6 +48,7 @@ func run() -> void:
 	mission.tick(0.1)
 	assert(level.jacobs.wheel.available and level.jacobs.wheel.hint_text == "SPACE  ·  TALK")
 	assert(mission.interact() and level.district.dialogue.open)
+	assert(level.district.dialogue.right.texture != null)
 	assert(not level.jacobs.wheel.available and mission.daughter.visible)
 	var before: float = mission.elapsed
 	mission.tick(1.0)
@@ -104,15 +110,21 @@ func run() -> void:
 	assert(mission.talk_nearby() and level.district.dialogue.open)
 	level.district.dialogue.choose_reply(0)
 	assert(mission.rewarded and not mission.meal_declined and level.encounter.player_hp == 3)
+	assert(mission.meal_open() and not level.district.dialogue.open)
+	assert(mission.meal_layer.get_child(0).get_child(0).texture != null)
 	assert(mission.meal_minutes == 30)
 	var data: Dictionary = root.get_meta("pineridge_optional_outcomes")
 	assert(data[Rescue.KEY].bones == "reported")
 	assert(data[Rescue.KEY].cpf_morale == 2)
+	var original_layer: CanvasLayer = mission.meal_layer
+	var recovered_profile: Dictionary = level.encounter.profile.snapshot()
 	mission.accept_meal()
-	assert(mission.meal_minutes == 30)
+	assert(mission.meal_minutes == 30 and mission.meal_layer == original_layer)
+	assert(level.encounter.profile.snapshot() == recovered_profile)
 	level.district.dialogue.close()
 	if mission.meal_open():
 		mission.close_meal_art()
+	assert(not mission.meal_open())
 	level.player.position = Interior.VIEW.position + Interior.ENTRY
 	assert(mission.interact() and not mission.indoors())
 	assert(level.player.position == Rescue.PORCH and not level.encounter.street_suspended)
