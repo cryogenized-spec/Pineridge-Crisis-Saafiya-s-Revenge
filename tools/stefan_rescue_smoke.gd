@@ -4,6 +4,7 @@ const Chapter := preload("res://scripts/chapter_state.gd")
 const Rescue := preload("res://scripts/stefan_rescue.gd")
 const Interior := preload("res://scripts/stefan_interior.gd")
 const Clock := preload("res://scripts/mission_event_clock.gd")
+const Outcome := preload("res://scripts/stefan_outcome.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -22,6 +23,12 @@ func run() -> void:
 	var restored := Clock.new()
 	restored.restore(clock.snapshot())
 	assert(restored.elapsed == clock.elapsed and restored.state("sample_a") == "expired")
+	assert(Outcome.classify({}) == "not_recorded")
+	assert(Outcome.classify({"stage": "ignored"}) == "ignored")
+	assert(Outcome.classify({"stage": "abandoned"}) == "abandoned")
+	assert(Outcome.classify({"stage": "complete", "frida": "critical_rescued", "brother": "safe", "stefan": "safe"}) == "partial")
+	assert(Outcome.community_note({}).is_empty())
+	assert(Outcome.community_note({"stage": "ignored"}) != Outcome.community_note({"stage": "abandoned"}))
 	assert(change_scene_to_file(Chapter.FIRST_SCREEN) == OK)
 	await process_frame
 	await process_frame
@@ -116,6 +123,8 @@ func run() -> void:
 	var data: Dictionary = root.get_meta("pineridge_optional_outcomes")
 	assert(data[Rescue.KEY].bones == "reported")
 	assert(data[Rescue.KEY].cpf_morale == 2)
+	assert(data[Rescue.KEY].resolution == "family_safe")
+	assert(Outcome.aftercare_note(data[Rescue.KEY]).contains("shared a meal"))
 	var original_layer: CanvasLayer = mission.meal_layer
 	var recovered_profile: Dictionary = level.encounter.profile.snapshot()
 	mission.accept_meal()
