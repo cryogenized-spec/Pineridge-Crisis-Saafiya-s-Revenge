@@ -24,9 +24,16 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libegl1 libgl1-mesa-dri libosmesa6 libxrender1 libxi6 libxkbcommon0 libxxf86vm1
           python3 -m pip install -q --disable-pip-version-check pillow
-          curl -fsSL --retry 3 https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz
           mkdir -p /tmp/blender-bin
-          tar -xf /tmp/blender.tar.xz -C /tmp/blender-bin --strip-components=1
+          # Blender's primary release host intermittently responds 403 in Actions.
+          if curl -fsSL --retry 2 https://mirror.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz ||
+             curl -fsSL --retry 2 https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz; then
+            tar -xf /tmp/blender.tar.xz -C /tmp/blender-bin --strip-components=1
+          else
+            echo 'Pinned download unavailable; trying distro Blender. Exact version must be recorded.'
+            sudo apt-get install -y -qq blender
+            ln -s /usr/bin/blender /tmp/blender-bin/blender
+          fi
           /tmp/blender-bin/blender --version | head -2
       - name: Pre-render original Saafiya geometry from the real Blender model
         run: |
