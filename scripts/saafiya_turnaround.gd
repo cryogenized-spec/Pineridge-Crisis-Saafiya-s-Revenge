@@ -171,5 +171,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func close_preview() -> void:
+	# queue_free() waits until frame end; release input immediately so preparation
+	# can handle a follow-up keypress or click in the very same frame.
+	set_process_input(false)
+	set_process_unhandled_key_input(false)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hide()
 	closed.emit()
 	queue_free()
