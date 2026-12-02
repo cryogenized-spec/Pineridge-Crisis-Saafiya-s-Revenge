@@ -8,6 +8,7 @@ const Taxi := preload("res://scripts/taxi_arrival.gd")
 const Traffic = preload("res://scripts/ambient_traffic.gd")
 const Effects = preload("res://scripts/visual_effects.gd")
 const ChapterState = preload("res://scripts/chapter_state.gd")
+const StefanOutcome := preload("res://scripts/stefan_outcome.gd")
 const START := Vector2(128.0,539.0)
 const NEXT_SCENE := "res://scenes/main.tscn"
 const RUN_CYCLE := 0.64
@@ -91,6 +92,7 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	make_hud()
+	show_household_news()
 	if "--house-one-smoke" in OS.get_cmdline_user_args():
 		call_deferred("run_smoke")
 
@@ -104,6 +106,14 @@ func make_hud() -> void:
 	objective = encounter.ornate_hud.story_objective
 	status = encounter.ornate_hud.story_status
 	dialogue = encounter.ornate_hud.story_subtitle
+
+func show_household_news() -> void:
+	var records := ChapterState.optional_outcomes(get_tree())
+	var record: Dictionary = records.get(StefanOutcome.KEY, {})
+	var news := StefanOutcome.community_note(record)
+	if not news.is_empty():
+		dialogue.text = news
+		dialogue_timer = 9.0
 
 func check_gate() -> bool:
 	return player.position.distance_to(World.GATE_POINT)<=55.0 and encounter.player_hp>0
