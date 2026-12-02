@@ -20,7 +20,9 @@ const DINING_ART := preload("res://assets/ui/stefan_house/dining.svg")
 const KITCHEN_ART := preload("res://assets/ui/stefan_house/kitchen.svg")
 const BEDROOM_ART := preload("res://assets/ui/stefan_house/bedroom.svg")
 const BATHROOM_ART := preload("res://assets/ui/stefan_house/bathroom.svg")
-const DAUGHTER_PORTRAIT := "res://assets/characters/stefan_household/portraits/stefan_daughter_portrait_neutral.png"
+const PORTRAIT_DIR := "res://assets/characters/stefan_household/portraits/"
+const PORTRAITS := {"Daughter": "stefan_daughter_portrait_neutral.png", "Stefan": "stefan_portrait_wounded.png", "Frida": "frida_portrait_terrified.png", "Ivan": "ivan_portrait_urgent.png", "Brother": "stefan_son_injured_portrait_unconscious.png"}
+const RESIDENT_NAMES := {"stefan": "Stefan", "frida": "Frida", "brother": "Brother", "ivan": "Ivan", "daughter": "Daughter"}
 const MEAL_ART := "res://assets/ui/stefan_house/a_moment_in_the_sun.png"
 
 var district: Node2D
@@ -46,6 +48,7 @@ var resident_target := ""
 var cpf_morale := 0
 var rewarded := false
 var meal_minutes := 0
+var meal_declined := false
 var completed := false
 var discovery_hint := false
 var floor_name := "ground"
@@ -97,7 +100,7 @@ func add_resident(id: String, floor_id: int, at: Vector2, hair_color: Color, clo
 
 func resident_available(id: String) -> bool:
 	if completed:
-		return id in ["stefan", "daughter", "ivan"]
+		return id in ["stefan", "daughter", "ivan", "frida", "brother"]
 	match id:
 		"stefan": return stefan == "waiting"
 		"frida": return frida in ["waiting", "critical"]
@@ -184,7 +187,7 @@ func objective() -> String:
 		if interior.near_room_door(hero.position) and interior.room_door_state == "closed":
 			return "E  ·  Check the room"
 		return "SPACE / E  ·  Speak to resident" if not resident_target.is_empty() else "Explore the household"
-	if access_granted and not completed and hero.position.distance_to(PORCH) < 29.0:
+	if access_granted and hero.position.distance_to(PORCH) < 29.0:
 		return "E  ·  Enter Stefan’s house"
 	if completed:
 		return ""
@@ -209,7 +212,7 @@ func interact() -> bool:
 			if not resident_target.is_empty():
 				talk_resident(resident_target)
 		return true
-	if access_granted and not completed and hero.position.distance_to(PORCH) < 29.0:
+	if access_granted and hero.position.distance_to(PORCH) < 29.0:
 		enter_house()
 		return true
 	if access_granted or completed or not (nearby_front() or nearby_rear()):
@@ -239,13 +242,22 @@ func talk_resident(id: String) -> void:
 	match id:
 		"stefan":
 			if completed:
-				page("Stefan", "Thank you for staying with us.", [reply("Continue", district.dialogue.close)])
+				if meal_eligible() and not rewarded:
+					offer_meal()
+				else:
+					page("Stefan", "Thank you for staying with us.", [reply("Continue", district.dialogue.close)])
 			else:
 				page("Stefan", "Please check on my family.", [reply("Offer assistance", aid_stefan), reply("Continue", district.dialogue.close)])
 		"frida":
-			page("Frida", "I'm frightened. Please help me.", [reply("Reassure Frida", aid_frida), reply("Continue", district.dialogue.close)])
+			if completed:
+				page("Frida", "Thank you for helping our family.", [reply("Continue", district.dialogue.close)])
+			else:
+				page("Frida", "I'm frightened. Please help me.", [reply("Reassure Frida", aid_frida), reply("Continue", district.dialogue.close)])
 		"brother":
-			page("Household", "He needs medical assistance.", [reply("Arrange medical assistance", aid_brother), reply("Continue", district.dialogue.close)], BEDROOM_ART)
+			if completed:
+				page("Household", "He is receiving care and needs time to recover.", [reply("Continue", district.dialogue.close)], BEDROOM_ART)
+			else:
+				page("Household", "He needs medical assistance.", [reply("Arrange medical assistance", aid_brother), reply("Continue", district.dialogue.close)], BEDROOM_ART)
 		"ivan":
 			if completed:
 				page("Ivan", "I won't forget what you did for us.", [reply("Continue", district.dialogue.close)])
@@ -261,8 +273,10 @@ func finish_or_close() -> void:
 		district.dialogue.close()
 
 func page(who: String, words: String, choices: Array[Dictionary], art: Texture2D = null) -> void:
-	if art == null and who == "Daughter" and ResourceLoader.exists(DAUGHTER_PORTRAIT):
-		art = load(DAUGHTER_PORTRAIT) as Texture2D
+	if art == null and PORTRAITS.has(who):
+		var portrait_path := PORTRAIT_DIR + str(PORTRAITS[who])
+		if ResourceLoader.exists(portrait_path):
+			art = load(portrait_path) as Texture2D
 	if art == null and who == "Household":
 		art = DOWNSTAIRS_ART if floor_name == "ground" else UPSTAIRS_ART
 	var pages: Array[Dictionary] = [{"text": words, "replies": choices}]
@@ -410,16 +424,28 @@ func finish() -> void:
 	ivan_trust += 2 if everyone_safe else -1
 	record_outcome()
 	if everyone_safe:
-		page("Stefan", "Please stay for lunch. After today, we could all use a moment in the sun.", [
-			reply("Share a meal and rest", accept_meal),
-			reply("Thank you, but I must go", district.dialogue.close)], DINING_ART)
+		offer_meal()
 	else:
 		page("Stefan", "Thank you for coming. We still have a long road ahead.", [reply("Continue", district.dialogue.close)])
 
+func meal_eligible() -> bool:
+	return completed and frida == "safe" and brother == "safe" and stefan == "safe"
+
+func offer_meal() -> void:
+	page("Stefan", "Please stay for lunch. After today, we could all use a moment in the sun.", [
+		reply("Share a meal and rest", accept_meal),
+		reply("Thank you, but I must go", decline_meal)], DINING_ART)
+
+func decline_meal() -> void:
+	meal_declined = true
+	record_outcome()
+	district.dialogue.close()
+
 func accept_meal() -> void:
-	if not completed or rewarded or frida != "safe" or brother != "safe" or stefan != "safe":
+	if not meal_eligible() or rewarded:
 		return
 	rewarded = true
+	meal_declined = false
 	meal_minutes = 30
 	battle.player_hp = 3
 	battle.exertion = 0.0
@@ -484,6 +510,7 @@ func restore_outcome() -> void:
 	cpf_morale = int(saved.get("cpf_morale", 0))
 	rewarded = bool(saved.get("rewarded", false))
 	meal_minutes = int(saved.get("meal_minutes", 0))
+	meal_declined = bool(saved.get("meal_declined", false))
 	access_granted = bool(saved.get("access_granted", false))
 	clock.restore(saved.get("clock", {}))
 	interior.set_room_door_state(str(saved.get("room_door_state", "closed")))
@@ -494,7 +521,7 @@ func record_outcome() -> void:
 	var records := Chapter.optional_outcomes(get_tree())
 	records[KEY] = {"stage": stage, "started": started, "frida": frida, "brother": brother, "stefan": stefan,
 		"bones": bones, "ivan_trust": ivan_trust, "daughter_trust": daughter_trust, "access_granted": access_granted,
-		"cpf_morale": cpf_morale, "rewarded": rewarded, "meal_minutes": meal_minutes, "clock": clock.snapshot(),
+		"cpf_morale": cpf_morale, "rewarded": rewarded, "meal_declined": meal_declined, "meal_minutes": meal_minutes, "clock": clock.snapshot(),
 		"room_door_state": interior.room_door_state}
 	get_tree().root.set_meta(Chapter.OUTCOME_KEY, records)
 
