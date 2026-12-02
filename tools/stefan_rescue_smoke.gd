@@ -96,8 +96,14 @@ func run() -> void:
 	level.district.dialogue.choose_reply(0)
 	assert(mission.completed and not mission.rewarded)
 	assert(level.encounter.player_hp == 1)
-	mission.accept_meal()
-	assert(mission.rewarded and level.encounter.player_hp == 3)
+	level.district.dialogue.choose_reply(1)
+	assert(mission.meal_declined and not mission.rewarded and level.encounter.player_hp == 1)
+	level.player.position = Interior.VIEW.position + Interior.LANDING
+	assert(mission.interact() and mission.floor_name == "ground")
+	level.player.position = mission.family.stefan.actor.position
+	assert(mission.talk_nearby() and level.district.dialogue.open)
+	level.district.dialogue.choose_reply(0)
+	assert(mission.rewarded and not mission.meal_declined and level.encounter.player_hp == 3)
 	assert(mission.meal_minutes == 30)
 	var data: Dictionary = root.get_meta("pineridge_optional_outcomes")
 	assert(data[Rescue.KEY].bones == "reported")
@@ -107,13 +113,17 @@ func run() -> void:
 	level.district.dialogue.close()
 	if mission.meal_open():
 		mission.close_meal_art()
-	level.player.position = Interior.VIEW.position + Interior.LANDING
-	assert(mission.interact() and mission.floor_name == "ground")
 	level.player.position = Interior.VIEW.position + Interior.ENTRY
 	assert(mission.interact() and not mission.indoors())
 	assert(level.player.position == Rescue.PORCH and not level.encounter.street_suspended)
 	for id in mission.family:
 		assert(not mission.family[id].actor.visible)
+	assert(mission.interact() and mission.indoors())
+	level.player.position = mission.family.stefan.actor.position
+	assert(mission.talk_nearby() and level.district.dialogue.open)
+	level.district.dialogue.close()
+	level.player.position = Interior.VIEW.position + Interior.ENTRY
+	assert(mission.interact() and not mission.indoors())
 	var completed_snapshot := Chapter.snapshot(level.encounter)
 	assert(completed_snapshot.optional_outcomes[Rescue.KEY].rewarded)
 	Chapter.restore_outcomes(self, {"optional_outcomes": {}})
