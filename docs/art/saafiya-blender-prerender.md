@@ -101,3 +101,16 @@ complete animated gameplay atlas.
 **Do not merge this as a finished sprite upgrade.** The current task is to
 establish trustworthy 3D input and inspect the real baseline before correcting
 its geometry and painting/rigging. Existing gameplay remains unchanged.
+
+
+## First verified Blender render — 2 December 2026
+
+GitHub Actions [visual gate #46964615029](https://github.com/cryogenized-spec/Pineridge-Crisis-Saafiya-s-Revenge/actions/runs/46964615029) **succeeded**. It loaded the actual .blend model, rendered five PNG views, validated RGBA geometry/frame bounds, and stored a labelled four-view contact sheet:
+
+[Actual four-view 3D render — baseline only](../../art_prototypes/saafiya/blender_source_baseline/QA-fullbody.jpg)
+
+**Art-director fidelity assessment: NOT APPROVED.** Against the user's 1774×887 character illustration, current master geometry has a blocky/flattened face, tubular uniformly sized hair curls, exaggerated cylinder-like sleeves and visually stubby hands. Several surfaces and details read as constructed components rather than one cohesive stylized character. The general outfit arrangement (corset, lace neckline, hoop earrings, fishnet stockings, boots, skirt, crescent pendant) is present; that alone does not mean the likeness is correct.
+
+**Next engineering step:** remodel organic head/face and hair using a smooth, sculptable base mesh (an appropriately licensed premade Blender/MPFB core human mesh is one option), then remodel shoulder/sleeve/hand continuity and transfer/retopologize the costume. Repaint materials. Preserve a revisioned original Blender file. Re-render and compare front/profile/back at the same framing. Do not prematurely activate these baseline frames or generate a full action atlas from a visibly inadequate model.
+
+The technical pipeline is validated; producing a truly approved high-fidelity master character is a **separate, unfinished** asset-production milestone.
