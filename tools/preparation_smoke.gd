@@ -40,6 +40,19 @@ func run() -> void:
 	confirm()
 	assert(title.prep.visible)
 	var prep: Control = title.prep
+	assert(prep.turnaround_button.text.contains("Saafiya"))
+	prep.open_turnaround()
+	assert(prep.is_turnaround_open())
+	var viewer: Control = prep.turnaround
+	var painted_actor: Node = viewer.get("hero_actor")
+	assert(painted_actor.get("hero") and painted_actor.call("has_hero_atlases"))
+	assert(viewer.get("heading_index") == 0)
+	viewer.call("rotate_heading", 1)
+	assert(viewer.get("heading_index") == 1)
+	viewer.call("face_front")
+	assert(viewer.get("heading_index") == 0)
+	viewer.call("close_preview")
+	assert(not prep.is_turnaround_open())
 	var start_scale: float = title.profile.arcade_precision_scale()
 	var add: Button = prep.stat_buttons[Profile.MARKSMANSHIP]
 	var undo: Button = prep.refund_buttons[Profile.MARKSMANSHIP]
@@ -114,5 +127,5 @@ func run() -> void:
 	battle = current_scene.encounter
 	assert(battle.slot == battle.REVOLVER and battle.inventory.reserve_count(battle.REVOLVER) == 14)
 	Chapter.reset(self)
-	print("Preparation smoke: title routing, allocated stats, carried revolver, audio, reload, continue, and looter profiles.")
+	print("Preparation smoke: Saafiya viewer, title routing, allocated stats, carried revolver, audio, reload, continue, and looter profiles.")
 	quit()
