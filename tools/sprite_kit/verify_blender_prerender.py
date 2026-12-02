@@ -51,6 +51,13 @@ def main():
         frames=[frame(o.input/("saafiya-"+name+".png"),(meta["cell"],)*2) for name,_ in DIRECTIONS]
         assert len({im.tobytes() for im in frames})==8,"Eight views not distinct"
         contact_sheet(frames,[f"{n} / {heading} deg" for n,heading in DIRECTIONS],4,o.input/"QA-eight-directions.jpg")
+        # Reproducible, genuine eight-camera 3D sprite atlas in the established
+        # 4-column x 2-row, 128px Godot cell arrangement. No mirror/rotate trick.
+        cell = meta["cell"]
+        atlas = Image.new("RGBA",(cell*4,cell*2),(0,0,0,0))
+        for index, im in enumerate(frames):
+            atlas.paste(im,((index%4)*cell,(index//4)*cell))
+        atlas.save(o.input/"saafiya-turn-eight.png")
     print("SAAFIYA_PRERENDER_QA_PASS — geometry and alpha only; likeness not certified")
 
 if __name__=="__main__":
