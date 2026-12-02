@@ -27,6 +27,7 @@ const WORLD_PREFIXES := {"daughter": "stefan_daughter", "stefan": "stefan", "fri
 const PORTRAIT_DIR := "res://assets/characters/stefan_household/portraits/"
 const PORTRAITS := {"Daughter": "stefan_daughter_portrait_neutral.png", "Stefan": "stefan_portrait_wounded.png", "Frida": "frida_portrait_terrified.png", "Ivan": "ivan_portrait_urgent.png", "Brother": "stefan_son_injured_portrait_unconscious.png"}
 const MEAL_ART := "res://assets/ui/stefan_house/a_moment_in_the_sun.png"
+const MEAL_FALLBACK := preload("res://assets/ui/stefan_house/meal_fallback.svg")
 
 var district: Node2D
 var hero: Node2D
@@ -494,14 +495,12 @@ func accept_meal() -> void:
 	battle.profile.award(20)
 	battle.update_hud()
 	record_outcome()
-	if ResourceLoader.exists(MEAL_ART):
-		district.dialogue.close()
-		show_meal_art()
-	else:
-		page("Stefan", "A Moment in the Sun — a meal, a rest, and a family reunited.", [
-			reply("Continue", district.dialogue.close)], DINING_ART)
+	district.dialogue.close()
+	show_meal_art()
 
 func show_meal_art() -> void:
+	if meal_open():
+		return
 	meal_layer = CanvasLayer.new()
 	meal_layer.layer = 30
 	add_child(meal_layer)
@@ -510,13 +509,39 @@ func show_meal_art() -> void:
 	meal_layer.add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var picture := TextureRect.new()
-	picture.texture = load(MEAL_ART)
+	picture.texture = load(MEAL_ART) as Texture2D if ResourceLoader.exists(MEAL_ART) else MEAL_FALLBACK
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	backdrop.add_child(picture)
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	picture.modulate.a = 0.0
 	create_tween().tween_property(picture, "modulate:a", 1.0, 1.4)
+	var title := Label.new()
+	title.text = "A Moment in the Sun"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", Color("#f6e2be"))
+	title.add_theme_color_override("font_shadow_color", Color("#261d22"))
+	title.add_theme_constant_override("shadow_offset_y", 3)
+	backdrop.add_child(title)
+	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	title.offset_left = -340
+	title.offset_right = 340
+	title.offset_top = 26
+	title.offset_bottom = 80
+	var note := Label.new()
+	note.text = "Rested  ·  Health restored  ·  +20 XP"
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.add_theme_font_size_override("font_size", 19)
+	note.add_theme_color_override("font_color", Color("#f6e2be"))
+	note.add_theme_color_override("font_shadow_color", Color("#261d22"))
+	note.add_theme_constant_override("shadow_offset_y", 2)
+	backdrop.add_child(note)
+	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	note.offset_left = -300
+	note.offset_right = 300
+	note.offset_top = -105
+	note.offset_bottom = -72
 	var leave := Button.new()
 	leave.text = "Continue"
 	backdrop.add_child(leave)
@@ -529,6 +554,7 @@ func show_meal_art() -> void:
 
 func close_meal_art() -> void:
 	if is_instance_valid(meal_layer):
+		meal_layer.visible = false
 		meal_layer.queue_free()
 		meal_layer = null
 
