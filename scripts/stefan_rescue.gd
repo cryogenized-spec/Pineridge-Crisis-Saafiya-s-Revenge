@@ -2,6 +2,7 @@ extends Node2D
 ## Optional narrative rescue. Keeps its state independent from the Jacobs encounter.
 signal moved_floor(destination: Vector2)
 const Chapter := preload("res://scripts/chapter_state.gd")
+const Outcome := preload("res://scripts/stefan_outcome.gd")
 const Interior := preload("res://scripts/stefan_interior.gd")
 const Clock := preload("res://scripts/mission_event_clock.gd")
 const Actor := preload("res://scripts/actor.gd")
@@ -447,14 +448,14 @@ func aid_stefan() -> void:
 func resolve_bones() -> void:
 	page("Ivan", "There was another man in a pink shirt. He calls himself Bones.", [
 		reply("Report him and focus on the family", bones_reported),
-		reply("Leave his fate unresolved", bones_escaped)])
+		reply("Leave his fate unresolved", bones_unaccounted)])
 
 func bones_reported() -> void:
 	bones = "reported"
 	finish_or_close()
 
-func bones_escaped() -> void:
-	bones = "escaped"
+func bones_unaccounted() -> void:
+	bones = "unaccounted"
 	finish_or_close()
 
 func finish() -> void:
@@ -591,13 +592,14 @@ func record_outcome() -> void:
 		"bones": bones, "ivan_trust": ivan_trust, "daughter_trust": daughter_trust, "access_granted": access_granted,
 		"cpf_morale": cpf_morale, "rewarded": rewarded, "meal_declined": meal_declined, "meal_minutes": meal_minutes, "clock": clock.snapshot(),
 		"room_door_state": interior.room_door_state}
+	records[KEY]["resolution"] = Outcome.classify(records[KEY])
 	get_tree().root.set_meta(Chapter.OUTCOME_KEY, records)
 
 func abandon_on_exit() -> void:
 	if completed:
 		return
 	stage = "ignored" if not started else "abandoned"
-	cpf_morale = -1
+	cpf_morale = -1 if started else 0
 	record_outcome()
 
 func _draw() -> void:
