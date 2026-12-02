@@ -186,6 +186,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if not (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE):
 		return
+	if is_instance_valid(prep) and prep.is_turnaround_open():
+		# The character viewer handles Escape without closing preparation.
+		return
 	if is_instance_valid(options):
 		close_options()
 	elif is_instance_valid(prep):
