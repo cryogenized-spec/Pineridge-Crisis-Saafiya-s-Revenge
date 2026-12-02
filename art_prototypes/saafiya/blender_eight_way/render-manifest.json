@@ -1,0 +1,54 @@
+{
+  "source": "docs/sprite-kit/source/saafiya-sprite-kit.blend",
+  "blender": "4.3.2",
+  "rig": "Saafiya rig",
+  "mesh_objects": 12,
+  "vertices": 61995,
+  "faces": 56635,
+  "mode": "eight-way",
+  "cell": 128,
+  "bearings": [
+    [
+      "S",
+      90,
+      0
+    ],
+    [
+      "SW",
+      135,
+      -45
+    ],
+    [
+      "W",
+      180,
+      -90
+    ],
+    [
+      "NW",
+      225,
+      -135
+    ],
+    [
+      "N",
+      270,
+      180
+    ],
+    [
+      "NE",
+      315,
+      135
+    ],
+    [
+      "E",
+      0,
+      90
+    ],
+    [
+      "SE",
+      45,
+      45
+    ]
+  ],
+  "status": "PROTOTYPE ONLY \u2014 requires reference comparison; not accepted artwork",
+  "approved_reference": "The user-supplied four-view image from this conversation"
+}
