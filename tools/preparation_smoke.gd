@@ -127,5 +127,5 @@ func run() -> void:
 	battle = current_scene.encounter
 	assert(battle.slot == battle.REVOLVER and battle.inventory.reserve_count(battle.REVOLVER) == 14)
 	Chapter.reset(self)
-	print("Preparation smoke: Saafiya viewer, title routing, allocated stats, carried revolver, audio, reload, continue, and looter profiles.")
+	print("Preparation smoke: title routing, Saafiya viewer, allocated stats, carried revolver, audio, reload, continue, and looter profiles.")
 	quit()
