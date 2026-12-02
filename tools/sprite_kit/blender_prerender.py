@@ -102,7 +102,7 @@ def run():
         rad = math.radians(elevation)
         camera.location = focus + Vector((0,-7*math.cos(rad),7*math.sin(rad)))
         camera.rotation_euler = (focus-camera.location).to_track_quat("-Z","Y").to_euler()
-        camera_data.ortho_scale = 2.26 if elevation > 55 else 1.64
+        camera_data.ortho_scale = 2.26 if elevation > 55 else 2.40
         scene.render.resolution_x, scene.render.resolution_y = width, height
         dest = out / filename
         scene.render.filepath = str(dest)
