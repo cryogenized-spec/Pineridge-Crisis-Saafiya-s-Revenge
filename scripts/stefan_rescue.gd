@@ -22,7 +22,6 @@ const BEDROOM_ART := preload("res://assets/ui/stefan_house/bedroom.svg")
 const BATHROOM_ART := preload("res://assets/ui/stefan_house/bathroom.svg")
 const PORTRAIT_DIR := "res://assets/characters/stefan_household/portraits/"
 const PORTRAITS := {"Daughter": "stefan_daughter_portrait_neutral.png", "Stefan": "stefan_portrait_wounded.png", "Frida": "frida_portrait_terrified.png", "Ivan": "ivan_portrait_urgent.png", "Brother": "stefan_son_injured_portrait_unconscious.png"}
-const RESIDENT_NAMES := {"stefan": "Stefan", "frida": "Frida", "brother": "Brother", "ivan": "Ivan", "daughter": "Daughter"}
 const MEAL_ART := "res://assets/ui/stefan_house/a_moment_in_the_sun.png"
 
 var district: Node2D
@@ -255,9 +254,9 @@ func talk_resident(id: String) -> void:
 				page("Frida", "I'm frightened. Please help me.", [reply("Reassure Frida", aid_frida), reply("Continue", district.dialogue.close)])
 		"brother":
 			if completed:
-				page("Household", "He is receiving care and needs time to recover.", [reply("Continue", district.dialogue.close)], BEDROOM_ART)
+				page("Brother", "He is receiving care and needs time to recover.", [reply("Continue", district.dialogue.close)])
 			else:
-				page("Household", "He needs medical assistance.", [reply("Arrange medical assistance", aid_brother), reply("Continue", district.dialogue.close)], BEDROOM_ART)
+				page("Brother", "He needs medical assistance.", [reply("Arrange medical assistance", aid_brother), reply("Continue", district.dialogue.close)])
 		"ivan":
 			if completed:
 				page("Ivan", "I won't forget what you did for us.", [reply("Continue", district.dialogue.close)])
@@ -277,6 +276,8 @@ func page(who: String, words: String, choices: Array[Dictionary], art: Texture2D
 		var portrait_path := PORTRAIT_DIR + str(PORTRAITS[who])
 		if ResourceLoader.exists(portrait_path):
 			art = load(portrait_path) as Texture2D
+	if art == null and who == "Brother":
+		art = BEDROOM_ART
 	if art == null and who == "Household":
 		art = DOWNSTAIRS_ART if floor_name == "ground" else UPSTAIRS_ART
 	var pages: Array[Dictionary] = [{"text": words, "replies": choices}]
