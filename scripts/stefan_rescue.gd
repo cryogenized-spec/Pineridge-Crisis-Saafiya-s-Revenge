@@ -20,6 +20,10 @@ const DINING_ART := preload("res://assets/ui/stefan_house/dining.svg")
 const KITCHEN_ART := preload("res://assets/ui/stefan_house/kitchen.svg")
 const BEDROOM_ART := preload("res://assets/ui/stefan_house/bedroom.svg")
 const BATHROOM_ART := preload("res://assets/ui/stefan_house/bathroom.svg")
+const FAMILY_FALLBACK := "res://assets/characters/stefan_household/fallback/"
+const FAMILY_WORLD := "res://assets/characters/stefan_household/world/"
+const ART_IDS := {"Daughter": "daughter", "Stefan": "stefan", "Frida": "frida", "Ivan": "ivan", "Brother": "brother"}
+const WORLD_PREFIXES := {"daughter": "stefan_daughter", "stefan": "stefan", "frida": "frida", "ivan": "ivan", "brother": "stefan_son_injured"}
 const PORTRAIT_DIR := "res://assets/characters/stefan_household/portraits/"
 const PORTRAITS := {"Daughter": "stefan_daughter_portrait_neutral.png", "Stefan": "stefan_portrait_wounded.png", "Frida": "frida_portrait_terrified.png", "Ivan": "ivan_portrait_urgent.png", "Brother": "stefan_son_injured_portrait_unconscious.png"}
 const MEAL_ART := "res://assets/ui/stefan_house/a_moment_in_the_sun.png"
@@ -42,6 +46,7 @@ var daughter_trust := 0
 var access_granted := false
 var daughter: Actor
 var daughter_feedback: Node2D
+var daughter_art: Sprite2D
 var family: Dictionary = {}
 var resident_target := ""
 var cpf_morale := 0
@@ -73,6 +78,7 @@ func _ready() -> void:
 	daughter.jacket = Color("#a8b5ae")
 	daughter.position = REAR + Vector2(0, -33)
 	add_child(daughter)
+	daughter_art = attach_resident_art(daughter, "daughter")
 	daughter_feedback = Feedback.new()
 	daughter.add_child(daughter_feedback)
 	daughter.hide()
@@ -92,10 +98,41 @@ func add_resident(id: String, floor_id: int, at: Vector2, hair_color: Color, clo
 	actor.z_as_relative = false
 	actor.z_index = 2
 	add_child(actor)
+	var art := attach_resident_art(actor, id)
 	var feedback := Feedback.new()
 	actor.add_child(feedback)
 	actor.hide()
-	family[id] = {"actor": actor, "feedback": feedback, "floor": floor_id}
+	family[id] = {"actor": actor, "feedback": feedback, "floor": floor_id, "art": art}
+
+func attach_resident_art(actor: Actor, id: String) -> Sprite2D:
+	var texture := load(FAMILY_FALLBACK + id + "_world.svg") as Texture2D
+	var sprite := Sprite2D.new()
+	sprite.texture = texture
+	sprite.scale = Vector2.ONE * (42.0 / float(texture.get_width()))
+	sprite.position = Vector2(0, -7)
+	actor.add_child(sprite)
+	# Suppress the procedural actor art without hiding its child sprite or feedback.
+	actor.self_modulate.a = 0.0
+	return sprite
+
+func orient_resident_art(sprite: Sprite2D, id: String, angle: float) -> void:
+	var direction := "front"
+	var axis := Vector2.from_angle(angle)
+	if absf(axis.x) > absf(axis.y):
+		direction = "right" if axis.x > 0.0 else "left"
+	elif axis.y < 0.0:
+		direction = "back"
+	var path := FAMILY_WORLD + str(WORLD_PREFIXES[id]) + "_idle_" + direction + ".png"
+	if sprite.has_meta("art_path") and sprite.get_meta("art_path") == path:
+		return
+	sprite.set_meta("art_path", path)
+	var texture: Texture2D
+	if ResourceLoader.exists(path):
+		texture = load(path) as Texture2D
+	if texture == null:
+		texture = load(FAMILY_FALLBACK + id + "_world.svg") as Texture2D
+	sprite.texture = texture
+	sprite.scale = Vector2.ONE * (42.0 / float(maxi(texture.get_width(), texture.get_height())))
 
 func resident_available(id: String) -> bool:
 	if completed:
@@ -118,6 +155,7 @@ func update_residents(delta: float) -> void:
 		if not actor.visible:
 			continue
 		actor.animate(delta, Vector2.ZERO, actor.position.angle_to_point(hero.position))
+		orient_resident_art(entry.art, str(id), actor.position.angle_to_point(hero.position))
 		entry.feedback.advance(delta)
 		var distance := actor.position.distance_to(hero.position)
 		if resident_available(str(id)) and distance < reach:
@@ -169,6 +207,7 @@ func tick(delta: float) -> void:
 	daughter.visible = show_daughter
 	if show_daughter:
 		daughter.animate(delta, Vector2.ZERO, daughter.position.angle_to_point(hero.position))
+		orient_resident_art(daughter_art, "daughter", daughter.position.angle_to_point(hero.position))
 		daughter_feedback.advance(delta)
 
 func nearby_front() -> bool:
@@ -276,6 +315,8 @@ func page(who: String, words: String, choices: Array[Dictionary], art: Texture2D
 		var portrait_path := PORTRAIT_DIR + str(PORTRAITS[who])
 		if ResourceLoader.exists(portrait_path):
 			art = load(portrait_path) as Texture2D
+	if art == null and ART_IDS.has(who):
+		art = load(FAMILY_FALLBACK + str(ART_IDS[who]) + "_portrait.svg") as Texture2D
 	if art == null and who == "Brother":
 		art = BEDROOM_ART
 	if art == null and who == "Household":
