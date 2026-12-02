@@ -174,7 +174,17 @@ func run() -> void:
 	assert(mission.interior.room_door_state == "changed")
 	Chapter.set_screen_entry(self, Chapter.FIRST_SCREEN, {"optional_outcomes": {}})
 	assert(not root.has_meta(Chapter.OUTCOME_KEY))
+	# Verify actual downstream scene reads the same stored outcome, not just a helper.
+	Chapter.restore_outcomes(self, completed_snapshot)
+	Chapter.store(self, level.encounter)
+	assert(change_scene_to_file("res://scenes/house_one.tscn") == OK)
+	await process_frame
+	await process_frame
+	var next_scene: Node = current_scene
+	assert(next_scene.scene_file_path == "res://scenes/house_one.tscn")
+	assert(next_scene.dialogue.text.contains("received help"))
+	assert(Chapter.optional_outcomes(self)[Rescue.KEY].rewarded)
 	Chapter.reset(self)
 	assert(not root.has_meta(Chapter.OUTCOME_KEY))
-	print("Stefan rescue smoke: discovery, dialogue, rescue, one-time meal and outcome record verified.")
+	print("Stefan rescue smoke: discovery, dialogue, rescue, one-time meal, outcome record and downstream continuity verified.")
 	quit()
