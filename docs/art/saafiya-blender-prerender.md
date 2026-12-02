@@ -114,3 +114,23 @@ GitHub Actions [visual gate #46964615029](https://github.com/cryogenized-spec/Pi
 **Next engineering step:** remodel organic head/face and hair using a smooth, sculptable base mesh (an appropriately licensed premade Blender/MPFB core human mesh is one option), then remodel shoulder/sleeve/hand continuity and transfer/retopologize the costume. Repaint materials. Preserve a revisioned original Blender file. Re-render and compare front/profile/back at the same framing. Do not prematurely activate these baseline frames or generate a full action atlas from a visibly inadequate model.
 
 The technical pipeline is validated; producing a truly approved high-fidelity master character is a **separate, unfinished** asset-production milestone.
+
+
+## Engine proof of concept (isolated, not on main)
+
+The Blender pipeline also produces a `512×256` transparent sheet of eight
+**actual separate 3D-view** renders, `saafiya-turn-eight.png`, with `128×128`
+cells ordered `[S, SW, W, NW, N, NE, E, SE]`.
+
+Preview the unapproved direction set in the existing Godot 2D renderer with
+`res://scenes/saafiya_prerender_preview.tscn`. Left/Right cycles directions;
+the tool explicitly labels the art as non-final. This does not change the
+default `Before the Storm` menu or `scripts/actor.gd`, and it does not
+pretend to contain complete walk/run/crouch/weapon/defeat animation strips.
+
+Automated smoke QA:
+`godot --headless --path . --script tools/saafiya_prerender_smoke.gd --quit-after 300`.
+
+The actual preview: [eight-direction label sheet](../../art_prototypes/saafiya/blender_eight_way/QA-eight-directions.jpg), and
+[raw 128px 4x2 atlas](../../art_prototypes/saafiya/blender_eight_way/saafiya-turn-eight.png).
+The visual likeness remains rejected pending sculpt/paint revisions.
