@@ -34,6 +34,12 @@ jobs:
           set -o pipefail
           engine/Godot_v4.4.1-stable_linux.x86_64 --headless --editor --path . --import --quit 2>&1 | tee import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Error importing|Ogg Vorbis decoding failed|Error loading resource' import.log; then exit 1; fi
+      - name: Exercise eight-direction pre-rendered Saafiya atlas in Godot review scene
+        run: |
+          set -o pipefail
+          engine/Godot_v4.4.1-stable_linux.x86_64 --headless --path . --script tools/saafiya_prerender_smoke.gd --quit-after 300 2>&1 | tee saafiya-preview.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Assertion failed' saafiya-preview.log; then exit 1; fi
+          grep -F 'Saafiya pre-render QA: eight true 3D views' saafiya-preview.log
       - name: Run scene
         run: |
           set -o pipefail
