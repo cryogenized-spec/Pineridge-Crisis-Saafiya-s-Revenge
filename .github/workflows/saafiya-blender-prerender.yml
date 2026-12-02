@@ -67,7 +67,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add art_prototypes/saafiya/blender_source_baseline/
+          git add art_prototypes/saafiya/
           if ! git diff --cached --quiet; then
             git commit -m "art(qa): capture non-final 3D Saafiya baseline renders [skip ci]"
             git push origin HEAD:feat/saafiya-blender-prerender-pipeline
