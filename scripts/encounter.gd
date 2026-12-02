@@ -3,6 +3,8 @@ extends Node2D
 # values are game abstractions rather than real-world weapon performance.
 signal gunfire(at: Vector2)
 signal npc_provoked(target: Dictionary)
+signal police_downed(target: Dictionary)
+signal player_discharged
 
 const RPG := preload("res://scripts/rpg_profile.gd")
 const LooterProfiles := preload("res://scripts/looter_profiles.gd")
@@ -568,6 +570,7 @@ func fire_player(aim_override: Vector2 = Vector2.INF, room: Node2D = null) -> vo
 	var decals := stage_decals
 	if room == null:
 		resolve_player_action(avatar.position, heading, aim)
+		player_discharged.emit()
 	else:
 		room.resolve_shot(avatar.position, heading)
 		decals = room.floor_decals[active_house_floor]
@@ -927,6 +930,8 @@ func hit_enemy(target: Dictionary, amount: int, direction: Vector2 = Vector2.ZER
 			target.volley = 0
 	if fatal:
 		target["down"]=true
+		if player_credit and target.get("street_police", false):
+			police_downed.emit(target)
 		var on_collapse: Callable = target.get("on_collapse", Callable())
 		if on_collapse.is_valid():
 			on_collapse.call(target, false)
@@ -992,6 +997,8 @@ func knock_enemy_out(target: Dictionary) -> void:
 	if target.down:
 		return
 	target.down = true
+	if target.get("street_police", false):
+		police_downed.emit(target)
 	var on_collapse: Callable = target.get("on_collapse", Callable())
 	if on_collapse.is_valid():
 		on_collapse.call(target, true)

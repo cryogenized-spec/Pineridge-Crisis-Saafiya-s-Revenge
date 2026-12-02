@@ -392,6 +392,7 @@ func run_smoke() -> void:
 	run_house_smoke()
 	assert(not can_advance())
 	run_district_smoke()
+	run_police_response_smoke()
 	player.position=World.EXIT_POINT
 	assert(can_advance())
 	assert(ResourceLoader.exists(NEXT_SCENE))
@@ -710,6 +711,70 @@ func run_district_smoke() -> void:
 	district._process(.63)
 	assert(car.rear_open and district.dogs[-1].working and district.dogs[-1].breed in [0,1])
 	print("Suburban smoke: stats, gates, tools, spray, normal braking, rollover and K9 response verified.")
+
+func run_police_response_smoke() -> void:
+	district.police_balance = district.police_balance.duplicate()
+	var balance = district.police_balance
+	assert(is_equal_approx(balance.backup_chance, 0.25))
+	var officer: Dictionary = encounter.actors[10]
+	var crime_scene: Vector2 = officer.body.position
+	balance.backup_chance = 0.0
+	var failed := {"body":officer.body}
+	district.request_police_response(failed)
+	assert(failed.dispatch_checked and not district.response_used)
+	balance.backup_chance = 1.0
+	district.request_police_response(failed)
+	assert(not district.response_used)
+	var other := district.add_npc(crime_scene, "pistol", 4, district.step_police)
+	other.street_police = true
+	encounter.hit_enemy(other, other.hp, Vector2.RIGHT, false)
+	assert(other.down and not district.response_used)
+	encounter.hit_enemy(officer, 1)
+	assert(not officer.down and not district.response_used)
+	encounter.hit_enemy(officer, officer.hp)
+	assert(officer.down and district.response_used and district.incident == crime_scene)
+	player.position = Vector2(700.0, 510.0)
+	district.step_police_response(balance.dispatch_delay - 0.5)
+	assert(district.response_car.is_empty())
+	district.step_police_response(0.5)
+	var cruiser := district.response_car
+	assert(cruiser.patrol == "bakkie" and cruiser.has("response_stop"))
+	var target_x: float = cruiser.response_stop
+	assert(is_equal_approx(target_x + traffic.CAR_SIZE.x / 2.0, crime_scene.x))
+	for frame in range(1200):
+		traffic.step_car(cruiser, 1.0 / 60.0)
+		if is_equal_approx(float(cruiser.pos.x), target_x):
+			break
+	assert(is_equal_approx(float(cruiser.pos.x), target_x))
+	var count_before := encounter.actors.size()
+	district.step_police_response(balance.inspection_seconds * 0.5)
+	assert(cruiser.has("response_stop") and encounter.actors.size() == count_before)
+	var car_center := Vector2(cruiser.pos) + traffic.CAR_SIZE * 0.5
+	player.position = car_center + Vector2(0, -85)
+	district.step_police_response(.1)
+	assert(not cruiser.get("deploying", false) and encounter.actors.size() == count_before)
+	# A witnessed discharge can trigger a response. A wall between them prevents identification.
+	world.fixed_obstacles.append(Rect2(car_center + Vector2(-20, -63), Vector2(40, 10)))
+	district.record_player_discharge()
+	assert(not cruiser.get("deploying", false))
+	world.fixed_obstacles.pop_back()
+	district.record_player_discharge()
+	assert(cruiser.deploying and encounter.actors.size() == count_before + 1)
+	var responder: Dictionary = encounter.actors[-1]
+	assert(responder.response_officer and responder.last_seen == player.position)
+	player.position = Vector2(250, 800)
+	district.step_response_officer(responder, balance.lost_contact_seconds)
+	assert(responder.contact_remaining == 0.0 and responder.last_seen != player.position)
+	district.response_used = false
+	encounter.knock_enemy_out(responder)
+	assert(responder.down and not district.response_used and not district.incident.is_finite())
+	var quiet := traffic.spawn_police_response(crime_scene)
+	quiet.pos.x = quiet.response_stop
+	district.response_car = quiet
+	district.scene_inspection = 0.0
+	district.step_police_response(balance.inspection_seconds)
+	assert(not quiet.has("response_stop") and not quiet.get("deploying", false))
+	print("Police response smoke: delayed scene arrival, sight checks, disengagement and reinforcement cap verified.")
 
 func house_test_key(key: Key) -> InputEventKey:
 	var event := InputEventKey.new()
