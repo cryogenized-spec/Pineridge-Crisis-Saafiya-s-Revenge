@@ -93,7 +93,11 @@ jobs:
           engine/Godot_v4.4.1-stable_linux.x86_64 --headless --path . --script tools/recovery_smoke.gd --quit-after 300 2>&1 | tee recovery.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Assertion failed' recovery.log; then exit 1; fi
           grep -F 'Recovery smoke: Escape pause' recovery.log
+      - name: Exercise Stefan household rescue and continuity
+        run: |
+          set -o pipefail
           engine/Godot_v4.4.1-stable_linux.x86_64 --headless --path . --script tools/stefan_rescue_smoke.gd --quit-after 300 2>&1 | tee stefan-rescue.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Assertion failed' stefan-rescue.log; then exit 1; fi
           grep -F 'Stefan rescue smoke: discovery' stefan-rescue.log
       - uses: actions/upload-artifact@v4
         if: always()
@@ -111,6 +115,7 @@ jobs:
             reticle.log
             preparation.log
             recovery.log
+            stefan-rescue.log
       - name: Install Linux export templates
         if: success()
         run: |
