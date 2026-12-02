@@ -77,9 +77,10 @@ func run() -> void:
 	assert(is_instance_valid(car.driver))
 	level.traffic.step_car(car, 0.51)
 	assert(car.driver.action_atlas != null and car.driver.action_phase >= 0.0)
-	for hit in range(level.traffic.STALL_HITS):
+	for hit in range(level.traffic.Damage.BODY_LIMIT):
 		var at: Vector2 = car.pos + Vector2(21, 22)
 		assert(level.traffic.impact_vehicle(at, Vector2.RIGHT, at).is_finite())
+	assert(level.traffic.is_disabled(car))
 	var stalled_at: Vector2 = car.pos
 	hero.position += Vector2(0, 48)
 	level.traffic.step_car(car, 1.0)
