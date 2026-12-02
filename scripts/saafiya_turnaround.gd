@@ -39,7 +39,7 @@ func _ready() -> void:
 	drag_area.gui_input.connect(on_drag_area_input)
 	add_child(drag_area)
 
-	title_label = make_label("SAAFİYA  /  CHARACTER VIEW", 26, Color("#e7c5d1"))
+	title_label = make_label("SAAFIYA  /  CHARACTER VIEW", 26, Color("#e7c5d1"))
 	heading_label = make_label("", 20, Color("#f2e0d4"))
 	instructions = make_label("←  /  → rotate     ·     scroll wheel or drag     ·     Esc close", 14, Color("#bba8c3"))
 	source_label = make_label("Current painted in-game sprite  ·  overhead 2D view", 13, Color("#a08caa"))
