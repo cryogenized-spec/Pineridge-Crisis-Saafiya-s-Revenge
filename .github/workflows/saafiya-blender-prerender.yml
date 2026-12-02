@@ -46,12 +46,21 @@ jobs:
         run: |
           python3 tools/sprite_kit/verify_blender_prerender.py \
             --input art_prototypes/saafiya/blender_source_baseline --mode qa
+      - name: Generate eight-direction static sprite prototype (not live gameplay art)
+        run: |
+          set -euo pipefail
+          /tmp/blender-bin/blender --background docs/sprite-kit/source/saafiya-sprite-kit.blend \
+            --python tools/sprite_kit/blender_prerender.py -- \
+            --out art_prototypes/saafiya/blender_eight_way --mode eight-way --samples 4 --cell 128 2>&1 | tee /tmp/saafiya-eight-way.log
+          grep -F SAAFIYA_BLENDER_RENDER_OK /tmp/saafiya-eight-way.log
+          python3 tools/sprite_kit/verify_blender_prerender.py \
+            --input art_prototypes/saafiya/blender_eight_way --mode eight-way
       - name: Upload visual review (do not deploy or activate)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: saafiya-blender-reference-baseline
-          path: art_prototypes/saafiya/blender_source_baseline/
+          path: art_prototypes/saafiya/
       - name: Save image preview files back to this feature branch only
         if: github.ref == 'refs/heads/feat/saafiya-blender-prerender-pipeline'
         run: |
