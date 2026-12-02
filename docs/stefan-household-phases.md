@@ -4,7 +4,7 @@ Status: approved MagicPath room zoning, existing first-pass dialogue prototype. 
 
 ## Phase 0 — establish baseline (complete for prior commit)
 - Existing property SOUTH_LOTS[2], carport, yard dog state, locked-front discovery, rear distress bubble, dialogue navigation, family outcomes, optional meal recovery, and root-metadata outcome record.
-- Godot validation passed for commit 3b0379e5e89a5d51177c301d70b2275b2c5a1b81 (run 46354554598), including the earlier shared marker work. Changes after that commit require fresh validation.
+- Godot validation passed for commit 143c69ab29a1516e9c4d0b0e7b5d9b7c90dd3ee1 (run 46447439478), including the interior blockout, family interactions, scripted prop state and campaign snapshots. Subsequent main synchronization and aftermath refinements require fresh validation.
 - Approved MagicPath project 477913178622267392 defines the room inventory, not precise room geometry.
 - Existing interfaces: house_action_wheel.gd (blue contextual hint, four action sectors); character_feedback.gd (question/exclamation indicators, captions); house_dialogue.gd (portrait dialogue); house_struggle.gd (arcade input meter); jacobs_house.gd (existing house transition, collision and generic NPC systems); chapter_state.gd (chapter data).
 
@@ -45,6 +45,7 @@ Player sequence: find Stefan, account for family members, conclude rescue, accep
 - Record individual family fates and relationship changes; outcomes follow simulated events, not a single success Boolean. Do not require the ideal outcome to finish the mission.
 - Ideal outcome unlocks A Moment in the Sun: original crescent-pendant family illustration, fade, ambient audio, one-time health and exertion recovery. No passive health regeneration.
 - Existing reward is three hearts, exertion zero, 20 XP, 30 minutes narrative cost; numbers are provisional. Current original PNG still needs transfer.
+- Completed-household revisits and deferred lunch acceptance are implemented. Declining records the choice without awarding recovery; Stefan can offer it again on a later visit. Portrait hooks cover the five family roles; missing artwork retains the fallback. Smoke coverage exercises decline, re-offer, acceptance and repeat visit. Latest CI pending.
 - Verify: accept/decline, partial outcome, cutscene fallback, modal controls, one-time reward, interrupted scene and restart.
 
 ## Phase 6 — campaign integration and regression
