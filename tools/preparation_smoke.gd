@@ -47,12 +47,22 @@ func run() -> void:
 	var painted_actor: Node = viewer.get("hero_actor")
 	assert(painted_actor.get("hero") and painted_actor.call("has_hero_atlases"))
 	assert(viewer.get("heading_index") == 0)
+	assert(viewer.get("show_prototype"))
+	assert((viewer.get("prototype_tile") as AtlasTexture).region == Rect2(0,0,128,128))
 	viewer.call("rotate_heading", 1)
 	assert(viewer.get("heading_index") == 1)
+	assert((viewer.get("prototype_tile") as AtlasTexture).region == Rect2(128,0,128,128))
+	viewer.call("toggle_sprite_source")
+	assert(not viewer.get("show_prototype"))
+	viewer.call("toggle_sprite_source")
+	assert(viewer.get("show_prototype"))
 	viewer.call("face_front")
 	assert(viewer.get("heading_index") == 0)
 	viewer.call("close_preview")
 	assert(not prep.is_turnaround_open())
+	assert(not prep.use_prerender_idle)
+	prep.toggle_prerender_idle()
+	assert(prep.use_prerender_idle)
 	var start_scale: float = title.profile.arcade_precision_scale()
 	var add: Button = prep.stat_buttons[Profile.MARKSMANSHIP]
 	var undo: Button = prep.refund_buttons[Profile.MARKSMANSHIP]
@@ -80,6 +90,8 @@ func run() -> void:
 	await wait_for_scene("res://scenes/upper_ridge.tscn")
 	assert(current_scene.scene_file_path.ends_with("upper_ridge.tscn"))
 	var battle: Node = current_scene.encounter
+	assert(battle.avatar.prerender_idle)
+	assert(battle.avatar.can_show_prerender_idle())
 	battle.set_physics_process(false)
 	battle.street_suspended = true
 	assert(battle.profile.stats[Profile.MARKSMANSHIP] == 31)
@@ -125,6 +137,7 @@ func run() -> void:
 	current_scene.activate(1)
 	await wait_for_scene("res://scenes/upper_ridge.tscn")
 	battle = current_scene.encounter
+	assert(battle.avatar.prerender_idle)
 	assert(battle.slot == battle.REVOLVER and battle.inventory.reserve_count(battle.REVOLVER) == 14)
 	Chapter.reset(self)
 	print("Preparation smoke: title routing, Saafiya viewer, allocated stats, carried revolver, audio, reload, continue, and looter profiles.")
