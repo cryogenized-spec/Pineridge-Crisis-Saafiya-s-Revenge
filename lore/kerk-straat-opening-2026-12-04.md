@@ -34,7 +34,11 @@ The lease lasts three in-world days (72 hours, with the exact start point to be 
 
 ## Kerk Straat — setting and original sketch
 
-Exact fictional street spelling: **Kerk Straat**. Director's hand-drawn concept: [MagicPath Project 5](https://www.magicpath.ai/files/479646250338230272) (project 479646250338230272, 84 native canvas shapes at retrieval). The board contains editable drawings, lines, geometric shapes and labels rather than a standalone image. Preserve the original composition as the visual authority; a raster export has not yet been obtained. The sketch is a concept, not a scaled plan or an approved final level.
+Exact fictional street spelling: **Kerk Straat**. Director's hand-drawn concept: [MagicPath Project 5](https://www.magicpath.ai/files/479646250338230272) (project 479646250338230272, 84 native canvas shapes at retrieval). The board contains editable drawings, lines, geometric shapes and labels rather than a standalone image. The original canvas is preserved for provenance; its direct raster export remains unavailable. On 4 December 2026 the director approved an AI-rendered 16:9 interpretation as a usable visual reference. It is not a direct export, a measured survey or final playable geometry.
+
+![Approved Kerk Straat concept map](images/kerk_straat_prelude_district_map.jpg)
+
+[Original full-resolution PNG on Google Drive](https://drive.google.com/file/d/15Ujg_RYCFCnA6b63on2Q1ahSr--U65Nh/view?usp=drivesdk). The repository copy is a high-quality JPEG at the original 1672 × 941 dimensions; the PNG is retained separately.
 
 General geography: a horizontal railway with a road crossing and red crossing signals, older warehouse buildings along the rail corridor, a green belt toward the river and palisade boundary, a vehicle compound with parked cars, cash office and workshop bays, a rundown double residence opposite, and a church further down the road. The green rectangle represents a car. The compound is closed to public business during the unrest, with a controlled entrance and a watchful NPC presence. Relative locations and the irregular green belt should follow the director's sketch; exact dimensions and final road connections remain open.
 
