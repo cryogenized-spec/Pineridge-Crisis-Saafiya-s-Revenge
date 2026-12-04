@@ -51,6 +51,8 @@ var sidearm_button: Button
 var detail_selection: Button
 var turnaround_button: Button
 var turnaround: Control
+var prerender_button: Button
+var use_prerender_idle := false
 var stat_stepper_style := StyleBoxFlat.new()
 
 func _init() -> void:
@@ -97,6 +99,16 @@ func _ready() -> void:
 	turnaround_button.add_theme_color_override("font_color", Color("#f1d9eb"))
 	turnaround_button.pressed.connect(open_turnaround)
 	add_child(turnaround_button)
+	prerender_button = Button.new()
+	prerender_button.focus_mode = Control.FOCUS_NONE
+	prerender_button.tooltip_text = "Experimental Blender 3D static idle; animated actions stay with the painted sprites"
+	prerender_button.add_theme_font_size_override("font_size", 15)
+	prerender_button.add_theme_stylebox_override("normal", turnaround_style.duplicate())
+	prerender_button.add_theme_stylebox_override("hover", hover_style.duplicate())
+	prerender_button.add_theme_color_override("font_color", Color("#f1d9eb"))
+	prerender_button.pressed.connect(toggle_prerender_idle)
+	add_child(prerender_button)
+	refresh_prerender_button()
 	resized.connect(relayout)
 	relayout()
 
@@ -113,6 +125,13 @@ func open_turnaround() -> void:
 
 func on_turnaround_closed() -> void:
 	turnaround = null
+
+func toggle_prerender_idle() -> void:
+	use_prerender_idle = not use_prerender_idle
+	refresh_prerender_button()
+
+func refresh_prerender_button() -> void:
+	prerender_button.text = "3D idle test: ON" if use_prerender_idle else "3D idle test: OFF"
 
 func load_art(file: String) -> Texture2D:
 	var path := ROOT + file
@@ -176,6 +195,8 @@ func relayout() -> void:
 	place(sidearm_button, sidearm_rect())
 	turnaround_button.position = Vector2(maxf(18.0, panel.position.x * .10), size.y * .82)
 	turnaround_button.size = Vector2(minf(234.0, maxf(170.0, panel.position.x * .70)), maxf(38.0, size.y * .065))
+	prerender_button.position = Vector2(turnaround_button.position.x, size.y * .90)
+	prerender_button.size = turnaround_button.size
 	queue_redraw()
 
 func sidearm_rect() -> Rect2:
