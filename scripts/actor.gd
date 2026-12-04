@@ -4,6 +4,7 @@ const Art = preload("res://scripts/sprite_kit_art.gd")
 # Switch the complete playable character, including encounter and house gestures.
 const USE_PAINTED_SAAFIYA := true
 const HERO_SPRITES := "res://assets/characters/saafiya_painted_alt/" if USE_PAINTED_SAAFIYA else "res://assets/characters/sprite_kit/"
+const PRERENDER_IDLE_SHEET := preload("res://art_prototypes/saafiya/blender_eight_way/saafiya-turn-eight.png")
 const HERO_LOWER_WALK := preload(HERO_SPRITES + "saafiya_walk_lower.png")
 const HERO_LOWER_RUN := preload(HERO_SPRITES + "saafiya_run_lower.png")
 const HERO_LOWER_IDLE := preload(HERO_SPRITES + "saafiya_idle_lower.png")
@@ -62,6 +63,9 @@ var reaction_duration := 0.28
 var cosmetic_accessory: Texture2D
 var show_accessory := false
 var hero := false
+# Optional prototype only: static true-3D eight-direction idle frames.
+# Animated, crouched and equipped poses continue to use the approved painted atlases.
+var prerender_idle := false
 var defeat_elapsed := -1.0
 var defeat_heading := 0.0
 var gear_row := 0
@@ -140,6 +144,9 @@ func draw_hero() -> void:
 		draw_gait_layer(HERO_DEFEAT, cell, defeat_heading, Vector2.ONE * (DISPLAY_SIZE * tile / TILE), blend)
 
 func draw_hero_standing(opacity: float) -> void:
+	if can_show_prerender_idle():
+		draw_prerender_idle(opacity)
+		return
 	var size := Vector2.ONE * DISPLAY_SIZE
 	var lower := HERO_LOWER_IDLE
 	if gait_moving:
@@ -163,6 +170,23 @@ func draw_hero_standing(opacity: float) -> void:
 		upper.position.y = sidearm * Art.CELL
 		pose = LEFT_PISTOL_CROUCH if crouched else LEFT_PISTOL
 	draw_gait_layer(pose, upper, gear_heading, size, opacity)
+
+# The original atlas contains separate camera renders: never rotate/mirror one cell
+# to fake a bearing. South/front is index 0, then SW, W, NW, N, NE, E, SE.
+func prerender_bearing(angle: float) -> int:
+	return posmod(roundi((angle - PI * 0.5) / (PI * 0.25)), 8)
+
+func can_show_prerender_idle() -> bool:
+	return hero and prerender_idle and not gait_moving and not crouched \
+		and not accessory_main and accessory.is_empty() and gear_row == 0 \
+		and gear_frame == 0 and PRERENDER_IDLE_SHEET.get_size() == Vector2(512, 256)
+
+func draw_prerender_idle(opacity: float) -> void:
+	var bearing := prerender_bearing(gear_heading)
+	var cell := Rect2((bearing % 4) * TILE, (bearing / 4) * TILE, TILE, TILE)
+	draw_texture_rect_region(PRERENDER_IDLE_SHEET,
+		Rect2(-Vector2.ONE * DISPLAY_SIZE * 0.5, Vector2.ONE * DISPLAY_SIZE),
+		cell, Color(1, 1, 1, opacity), false, true)
 
 func draw_accessory(opacity: float) -> void:
 	var prop := BOWIE_HELD
