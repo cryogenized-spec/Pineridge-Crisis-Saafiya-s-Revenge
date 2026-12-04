@@ -19,7 +19,8 @@ static func snapshot(battle: Node) -> Dictionary:
 		"slot":int(battle.slot),
 		"missing_guns":battle.missing_guns.duplicate(),
 		"looter_takedowns":int(battle.looter_takedowns),
-		"inventory":battle.inventory.snapshot()
+		"inventory":battle.inventory.snapshot(),
+		"prerender_idle":bool(battle.avatar.get("prerender_idle")) if is_instance_valid(battle.avatar) else false
 	}
 
 static func store(tree: SceneTree, battle: Node) -> void:
@@ -31,6 +32,9 @@ static func restore(tree: SceneTree, battle: Node) -> void:
 	var saved: Dictionary=tree.root.get_meta(SAVE_KEY)
 	battle.profile.restore(saved.get("profile", {}))
 	battle.player_hp=clampi(int(saved.get("hp",3)),0,3)
+	if is_instance_valid(battle.avatar):
+		battle.avatar.set("prerender_idle", bool(saved.get("prerender_idle", false)))
+		battle.avatar.queue_redraw()
 	battle.exertion = clampf(float(saved.get("exertion", 0.0)), 0.0, 1.0)
 	battle.looter_takedowns = maxi(0, int(saved.get("looter_takedowns", 0)))
 	var ammo: Array=saved.get("rounds",[])
@@ -80,6 +84,9 @@ static func apply_preparation(tree: SceneTree, battle: Node) -> void:
 	var prepared: Dictionary = tree.root.get_meta(PREP_KEY)
 	tree.root.remove_meta(PREP_KEY)
 	battle.profile.restore(prepared.profile)
+	if is_instance_valid(battle.avatar):
+		battle.avatar.set("prerender_idle", bool(prepared.get("prerender_idle", false)))
+		battle.avatar.queue_redraw()
 	if prepared.revolver:
 		battle.start_with_revolver()
 	tree.root.set_meta(CONTINUE_SCENE_KEY, FIRST_SCREEN)

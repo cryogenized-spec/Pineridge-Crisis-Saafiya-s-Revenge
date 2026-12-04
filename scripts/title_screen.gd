@@ -127,7 +127,7 @@ func start_mission() -> void:
 	if leaving:
 		return
 	ChapterState.reset(get_tree())
-	get_tree().root.set_meta(ChapterState.PREP_KEY, {"profile":profile.snapshot(), "revolver":prep.use_revolver})
+	get_tree().root.set_meta(ChapterState.PREP_KEY, {"profile":profile.snapshot(), "revolver":prep.use_revolver, "prerender_idle":prep.use_prerender_idle})
 	leaving = get_tree().change_scene_to_file(ChapterState.FIRST_SCREEN) == OK
 
 func show_options(exit_message := false) -> void:
