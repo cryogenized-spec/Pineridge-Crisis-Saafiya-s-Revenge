@@ -1,0 +1,74 @@
+name: Saafiya Blender pre-render visual gate
+
+on:
+  push:
+    branches: [feat/saafiya-blender-prerender-pipeline]
+    paths:
+      - ".github/workflows/saafiya-blender-prerender.yml"
+      - "tools/sprite_kit/blender_prerender.py"
+      - "tools/sprite_kit/verify_blender_prerender.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  render-reference-baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender 4.3.2 and image test dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgl1-mesa-dri libosmesa6 libxrender1 libxi6 libxkbcommon0 libxxf86vm1
+          python3 -m pip install -q --disable-pip-version-check pillow
+          mkdir -p /tmp/blender-bin
+          # Blender's primary release host intermittently responds 403 in Actions.
+          if curl -fsSL --retry 2 https://mirror.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz ||
+             curl -fsSL --retry 2 https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz; then
+            tar -xf /tmp/blender.tar.xz -C /tmp/blender-bin --strip-components=1
+          else
+            echo 'Pinned download unavailable; trying distro Blender. Exact version must be recorded.'
+            sudo apt-get install -y -qq blender
+            ln -s /usr/bin/blender /tmp/blender-bin/blender
+          fi
+          /tmp/blender-bin/blender --version | head -2
+      - name: Pre-render original Saafiya geometry from the real Blender model
+        run: |
+          set -euo pipefail
+          /tmp/blender-bin/blender --background docs/sprite-kit/source/saafiya-sprite-kit.blend \
+            --python tools/sprite_kit/blender_prerender.py -- \
+            --out art_prototypes/saafiya/blender_source_baseline --mode qa --samples 8 2>&1 | tee /tmp/saafiya-render.log
+          grep -F SAAFIYA_BLENDER_RENDER_OK /tmp/saafiya-render.log
+      - name: Verify frames, transparent backgrounds, alignment and four-view consistency
+        run: |
+          python3 tools/sprite_kit/verify_blender_prerender.py \
+            --input art_prototypes/saafiya/blender_source_baseline --mode qa
+      - name: Generate eight-direction static sprite prototype (not live gameplay art)
+        run: |
+          set -euo pipefail
+          /tmp/blender-bin/blender --background docs/sprite-kit/source/saafiya-sprite-kit.blend \
+            --python tools/sprite_kit/blender_prerender.py -- \
+            --out art_prototypes/saafiya/blender_eight_way --mode eight-way --samples 4 --cell 128 2>&1 | tee /tmp/saafiya-eight-way.log
+          grep -F SAAFIYA_BLENDER_RENDER_OK /tmp/saafiya-eight-way.log
+          python3 tools/sprite_kit/verify_blender_prerender.py \
+            --input art_prototypes/saafiya/blender_eight_way --mode eight-way
+      - name: Upload visual review (do not deploy or activate)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: saafiya-blender-reference-baseline
+          path: art_prototypes/saafiya/
+      - name: Save image preview files back to this feature branch only
+        if: github.ref == 'refs/heads/feat/saafiya-blender-prerender-pipeline'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add art_prototypes/saafiya/
+          if ! git diff --cached --quiet; then
+            git commit -m "art(qa): capture non-final 3D Saafiya baseline renders [skip ci]"
+            git push origin HEAD:feat/saafiya-blender-prerender-pipeline
+          fi
