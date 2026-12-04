@@ -42,7 +42,7 @@ def brick():
     return model
 
 
-def dog(coat, face, small, stride):
+def dog(coat, face, small, stride, lift=0.0):
     model = Model()
     length = .83 if small else 1.05
     model.ellipsoid((0,0,.33),(.17,length*.34,.20),coat)
@@ -51,7 +51,7 @@ def dog(coat, face, small, stride):
     for side in [-1,1]:
         for fore in [-1,1]:
             y=fore*.25
-            model.tube((side*.103,y,.30),(side*.116,y+stride*side*fore,.083),.048,coat)
+            model.tube((side*.103,y,.30),(side*.116,y+stride*side*fore,.083+max(0.0,lift*side*fore)),.048,coat)
         model.ellipsoid((side*.105,-length*.245,.492),(.041,.080,.095),face)
     model.tube((0,length*.29,.33),(.045,length*.48,.42),.040,face)
     return model

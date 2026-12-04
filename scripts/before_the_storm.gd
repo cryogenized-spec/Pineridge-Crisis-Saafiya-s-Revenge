@@ -16,6 +16,7 @@ const BERETTA_AMMO := preload("res://assets/ui/inventory/beretta_mag.tres")
 const ROSE := preload("res://assets/ui/before_the_storm/rose_cursor.svg")
 const MenuRows := preload("res://scripts/menu_rows.gd")
 const Profile := preload("res://scripts/rpg_profile.gd")
+const TURNAROUND := preload("res://scripts/saafiya_turnaround.gd")
 const LABELS := ["Start Mission", "Loadout", "Attributes", "Journal", "Settings", "Exit"]
 const STAT_ROWS := [638.0, 686.0, 733.0, 779.0, 823.0, 868.0, 913.0, 960.0, 1006.0, 1052.0]
 const PIP_COLOR := Color("#8756a7")
@@ -48,6 +49,10 @@ var missing := false
 var use_revolver := false
 var sidearm_button: Button
 var detail_selection: Button
+var turnaround_button: Button
+var turnaround: Control
+var prerender_button: Button
+var use_prerender_idle := false
 var stat_stepper_style := StyleBoxFlat.new()
 
 func _init() -> void:
@@ -77,8 +82,56 @@ func _ready() -> void:
 	sidearm_button = make_hit()
 	sidearm_button.tooltip_text = "Switch starting sidearm · Click or use ← / →"
 	sidearm_button.pressed.connect(toggle_sidearm)
+	turnaround_button = Button.new()
+	turnaround_button.text = "View Saafiya  ↻"
+	turnaround_button.tooltip_text = "Inspect and rotate the current painted gameplay sprite"
+	turnaround_button.focus_mode = Control.FOCUS_NONE
+	turnaround_button.add_theme_font_size_override("font_size", 18)
+	var turnaround_style := StyleBoxFlat.new()
+	turnaround_style.bg_color = Color("#27162f")
+	turnaround_style.border_color = Color("#9b638d")
+	turnaround_style.set_border_width_all(1)
+	turnaround_style.set_corner_radius_all(6)
+	turnaround_button.add_theme_stylebox_override("normal", turnaround_style)
+	var hover_style := turnaround_style.duplicate() as StyleBoxFlat
+	hover_style.bg_color = Color("#4e2a56")
+	turnaround_button.add_theme_stylebox_override("hover", hover_style)
+	turnaround_button.add_theme_color_override("font_color", Color("#f1d9eb"))
+	turnaround_button.pressed.connect(open_turnaround)
+	add_child(turnaround_button)
+	prerender_button = Button.new()
+	prerender_button.focus_mode = Control.FOCUS_NONE
+	prerender_button.tooltip_text = "Experimental Blender 3D static idle; animated actions stay with the painted sprites"
+	prerender_button.add_theme_font_size_override("font_size", 15)
+	prerender_button.add_theme_stylebox_override("normal", turnaround_style.duplicate())
+	prerender_button.add_theme_stylebox_override("hover", hover_style.duplicate())
+	prerender_button.add_theme_color_override("font_color", Color("#f1d9eb"))
+	prerender_button.pressed.connect(toggle_prerender_idle)
+	add_child(prerender_button)
+	refresh_prerender_button()
 	resized.connect(relayout)
 	relayout()
+
+func is_turnaround_open() -> bool:
+	return is_instance_valid(turnaround)
+
+func open_turnaround() -> void:
+	if is_turnaround_open():
+		return
+	turnaround = TURNAROUND.new()
+	add_child(turnaround)
+	turnaround.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	turnaround.closed.connect(on_turnaround_closed)
+
+func on_turnaround_closed() -> void:
+	turnaround = null
+
+func toggle_prerender_idle() -> void:
+	use_prerender_idle = not use_prerender_idle
+	refresh_prerender_button()
+
+func refresh_prerender_button() -> void:
+	prerender_button.text = "3D idle test: ON" if use_prerender_idle else "3D idle test: OFF"
 
 func load_art(file: String) -> Texture2D:
 	var path := ROOT + file
@@ -140,6 +193,10 @@ func relayout() -> void:
 	refresh_stat_buttons()
 	sidearm_button.visible = page == "loadout"
 	place(sidearm_button, sidearm_rect())
+	turnaround_button.position = Vector2(maxf(18.0, panel.position.x * .10), size.y * .82)
+	turnaround_button.size = Vector2(minf(234.0, maxf(170.0, panel.position.x * .70)), maxf(38.0, size.y * .065))
+	prerender_button.position = Vector2(turnaround_button.position.x, size.y * .90)
+	prerender_button.size = turnaround_button.size
 	queue_redraw()
 
 func sidearm_rect() -> Rect2:
@@ -209,6 +266,8 @@ func set_journal_entry(index: int, entry: String) -> void:
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
+	if is_turnaround_open():
+		return
 	if not event is InputEventMouseMotion:
 		return
 	var index := MenuRows.button_at(event.position.y, buttons)
@@ -229,6 +288,8 @@ func _input(event: InputEvent) -> void:
 			detail_selection = minus if minus.get_global_rect().has_point(event.position) else stat_buttons[index]
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if is_turnaround_open():
+		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.keycode:

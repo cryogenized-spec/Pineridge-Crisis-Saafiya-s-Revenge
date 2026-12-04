@@ -127,7 +127,7 @@ func start_mission() -> void:
 	if leaving:
 		return
 	ChapterState.reset(get_tree())
-	get_tree().root.set_meta(ChapterState.PREP_KEY, {"profile":profile.snapshot(), "revolver":prep.use_revolver})
+	get_tree().root.set_meta(ChapterState.PREP_KEY, {"profile":profile.snapshot(), "revolver":prep.use_revolver, "prerender_idle":prep.use_prerender_idle})
 	leaving = get_tree().change_scene_to_file(ChapterState.FIRST_SCREEN) == OK
 
 func show_options(exit_message := false) -> void:
@@ -185,6 +185,9 @@ func _input(event: InputEvent) -> void:
 			select(MenuRows.button_at(event.position.y, buttons))
 		return
 	if not (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE):
+		return
+	if is_instance_valid(prep) and prep.is_turnaround_open():
+		# The character viewer handles Escape without closing preparation.
 		return
 	if is_instance_valid(options):
 		close_options()

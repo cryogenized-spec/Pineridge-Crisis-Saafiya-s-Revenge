@@ -3,6 +3,8 @@ extends Node2D
 const Art = preload("res://scripts/environment_art.gd")
 const Traffic = preload("res://scripts/ambient_traffic.gd")
 const Damage := preload("res://scripts/vehicle_damage.gd")
+const FOLIAGE := preload("res://assets/environment/roadside/ridge_vegetation.png")
+const FOLIAGE_CELL := 96
 const RIDGE_TREE := preload("res://assets/environment/roadside/jacobs_tree.png")
 const RIDGE_HOUSE := preload("res://assets/environment/architecture/jacobs_house.png")
 var traffic: Traffic
@@ -76,6 +78,17 @@ func fixed_blocked(p: Vector2, radius: float = 7.0) -> bool:
 			return true
 	return false
 
+func vehicle_blocked(area: Rect2) -> bool:
+	if area.position.y < ROAD_TOP - 24.0 or area.end.y > ROAD_BOTTOM + 24.0:
+		return true
+	for obstacle in fixed_obstacles:
+		if area.intersects(obstacle):
+			return true
+	for panel in access_points:
+		if panel.kind == "gate" and not panel.open and area.intersects(panel.rect):
+			return true
+	return false
+
 func closest_access(point: Vector2) -> Dictionary:
 	var result: Dictionary = {}
 	var best := 29.0
@@ -145,8 +158,12 @@ func _draw() -> void:
 		draw_lot(SOUTH_LOTS[i],i+1,false)
 	for i in range(44):
 		var x := 50.0+float(i)*52.0
-		draw_shrub(Vector2(x,350.0+float((i*7)%13)),i)
-		draw_shrub(Vector2(x+15,702.0+float((i*5)%13)),i+11)
+		var verge := Vector2(x,350.0+float((i*7)%13))
+		if verge_clear(verge):
+			draw_verge(verge, i)
+		var lower_verge := Vector2(x+15,702.0+float((i*5)%13))
+		if verge_clear(lower_verge):
+			draw_verge(lower_verge,i+11)
 	var bay := SILVER_CAR.grow(7)
 	draw_rect(bay, Color("#777a79"))
 	draw_rect(bay, Color("#b5a78a"), false, 1.5)
@@ -209,7 +226,9 @@ func draw_lot(at: Vector2, index: int, north: bool) -> void:
 	for j in range(4):
 		if j in [1, 3]:
 			continue
-		draw_shrub(Vector2(at.x+23.0+float(j)*81.0,garden_y),index*10+j)
+		var plant := Vector2(at.x+23.0+float(j)*81.0,garden_y)
+		if absf(plant.x - (x + 47.0)) > 59.0:
+			draw_garden_plant(plant, index*10+j+int(north))
 	var boundary_y := at.y + depth - 6.0 if north else at.y + 6.0
 	var back_y := at.y + (4.0 if north else 237.0)
 	Art.fence_run(self, at.x, x, boundary_y)
@@ -239,16 +258,32 @@ func draw_open_panel(panel: Dictionary) -> void:
 	shape.append(shape[0])
 	draw_polyline(shape,Color("#a7a39b"),1.4,true)
 
-func draw_tree(p: Vector2, seed: int) -> void:
-	var shift := float(seed%7)
-	draw_circle(p+Vector2(8,9),27,Color(0.07,0.09,0.12,0.25))
-	draw_circle(p,24,Color("#344f43"))
-	draw_circle(p+Vector2(-6,3),16,Color("#597355"))
-	draw_circle(p+Vector2(7,-6),13,Color("#668560"))
-	draw_circle(p+Vector2(shift-3,8),10,Color("#415e4b"))
+func verge_clear(point: Vector2) -> bool:
+	for panel in access_points:
+		if panel.kind == "gate" and absf(panel.at.y - point.y) < 78.0 and absf(panel.at.x - point.x) < 62.0:
+			return false
+	return true
 
-func draw_shrub(p: Vector2, seed: int) -> void:
-	Art.shrub(self, p, seed, 26.0)
+func draw_tree(point: Vector2, seed: int) -> void:
+	draw_plant(point, posmod(seed, 2), 57.0 + float(posmod(seed, 15)), seed)
+
+func draw_verge(point: Vector2, seed: int) -> void:
+	var species: int = [8, 10, 11, 8, 10, 9][posmod(seed * 7, 6)]
+	draw_plant(point, species, 22.0 + float(posmod(seed * 11, 13)), seed)
+
+func draw_garden_plant(point: Vector2, seed: int) -> void:
+	draw_plant(point, 2 + posmod(seed * 5, 6), 32.0 + float(posmod(seed * 13, 13)), seed)
+
+func draw_plant(point: Vector2, species: int, size: float, seed: int) -> void:
+	var origin := point - Vector2(size * .5, size * (87.0 / 96.0))
+	var source := Rect2((species % 4) * FOLIAGE_CELL, floori(species / 4.0) * FOLIAGE_CELL,
+		FOLIAGE_CELL, FOLIAGE_CELL)
+	draw_set_transform(point + Vector2(size * .10, 1.5), 0.0, Vector2(1.0, .32))
+	draw_circle(Vector2.ZERO, size * .29, Color(0.05, 0.07, 0.08, .22), true, -1, true)
+	draw_circle(Vector2.ZERO, size * .21, Color(0.05, 0.07, 0.08, .14), true, -1, true)
+	draw_set_transform(Vector2.ZERO)
+	var tint := .87 + float(posmod(seed * 7, 11)) * .013
+	draw_texture_rect_region(FOLIAGE, Rect2(origin, Vector2.ONE * size), source, Color(tint, tint, tint), false, true)
 
 func draw_sign(p: Vector2, words: String) -> void:
 	draw_line(p+Vector2(0,4),p+Vector2(0,24),Color("#d1c7ac"),3)

@@ -41,9 +41,8 @@ func run() -> void:
 	assert(level.district.dogs[7 - 1].deceased)
 	for id in mission.family:
 		var resident: Dictionary = mission.family[id]
-		assert(is_instance_valid(resident.art) and resident.art.texture != null)
-		assert(ResourceLoader.exists(Rescue.FAMILY_FALLBACK + str(id) + "_portrait.svg"))
-	assert(mission.daughter_art.texture != null)
+		assert(is_instance_valid(resident.art) and resident.art.texture.resource_path.begins_with(Rescue.FAMILY_WORLD))
+	assert(mission.daughter_art.texture.resource_path.ends_with("stefan_daughter_idle_front.png"))
 	level.player.position = Rescue.FRONT
 	mission.tick(0.1)
 	assert(mission.started and mission.stage == "discovered")
@@ -55,7 +54,7 @@ func run() -> void:
 	mission.tick(0.1)
 	assert(level.jacobs.wheel.available and level.jacobs.wheel.hint_text == "SPACE  ·  TALK")
 	assert(mission.interact() and level.district.dialogue.open)
-	assert(level.district.dialogue.right.texture != null)
+	assert(level.district.dialogue.right.texture.resource_path.ends_with("stefan_daughter_portrait_neutral.png"))
 	assert(not level.jacobs.wheel.available and mission.daughter.visible)
 	var before: float = mission.elapsed
 	mission.tick(1.0)
@@ -78,6 +77,9 @@ func run() -> void:
 	level.encounter.player_hp = 1
 	assert(mission.floor_name == "ground")
 	assert(mission.family.stefan.actor.visible and not mission.family.frida.actor.visible)
+	level.player.position = mission.family.stefan.actor.position + Vector2.LEFT * 15.0
+	mission.tick(0.0)
+	assert(mission.family.stefan.art.texture.resource_path.ends_with("stefan_idle_left.png"))
 	level.player.position = mission.family.stefan.actor.position
 	mission.tick(0.0)
 	assert(mission.resident_target == "stefan" and mission.talk_nearby())
@@ -97,6 +99,7 @@ func run() -> void:
 	assert(mission.interior.room_door_state == "open" and not level.movement_blocked(room_prop))
 	assert(level.encounter.player_hp == 1)
 	assert(mission.family.frida.actor.visible and not mission.family.stefan.actor.visible)
+	assert(mission.family.brother.art.texture.resource_path.ends_with("stefan_son_injured_lying_injured.png"))
 	for id in ["frida", "brother"]:
 		level.player.position = mission.family[id].actor.position
 		mission.tick(0.0)
@@ -106,6 +109,9 @@ func run() -> void:
 	level.player.position = mission.family.ivan.actor.position
 	mission.tick(0.0)
 	assert(mission.resident_target == "ivan" and mission.talk_nearby())
+	assert(level.district.dialogue.right.texture == Rescue.INTRUDER_RECOLLECTION)
+	assert(level.district.dialogue.counterpart.text == "IVAN")
+	assert(mission.family.brother.art.texture.resource_path.ends_with("stefan_son_injured_seated_recovery.png"))
 	level.district.dialogue.choose_reply(0)
 	assert(mission.completed and not mission.rewarded)
 	assert(level.encounter.player_hp == 1)

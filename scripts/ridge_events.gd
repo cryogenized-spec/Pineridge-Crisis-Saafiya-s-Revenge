@@ -99,6 +99,7 @@ func _ready() -> void:
 	battle.npc_provoked.connect(provoke_officer)
 	battle.police_downed.connect(request_police_response)
 	battle.player_discharged.connect(record_player_discharge)
+	battle.gunfire.connect(alert_dogs)
 
 func add_dog(breed: int, point: Vector2, enclosure := Rect2(), fence := 0.0) -> void:
 	var dog := Dog.new()
@@ -180,9 +181,7 @@ func noise_at(point: Vector2) -> void:
 	for car in level.traffic.cars:
 		if car.has("patrol") and Vector2(car.pos).distance_to(point) < 240.0:
 			car.investigate = 2.0
-	for dog in dogs:
-		if dog.position.distance_to(point) < 260.0:
-			dog.alert()
+	alert_dogs(point)
 	for npc in battle.actors:
 		if npc.down or npc.body.position.distance_to(point) > 245.0:
 			continue
@@ -190,6 +189,11 @@ func noise_at(point: Vector2) -> void:
 		npc.alerted = true
 		if npc.get("street_police",false) and not npc.get("escalated",false):
 			npc.suspicious = true
+
+func alert_dogs(point: Vector2) -> void:
+	for dog in dogs:
+		if dog.position.distance_to(point) < 260.0:
+			dog.alert(point)
 
 func interact(prefer_grinder: bool) -> bool:
 	if rescue.interact():
@@ -425,7 +429,7 @@ func step_police_response(delta: float) -> void:
 	var stop_x: float = response_car.response_stop
 	var reached_scene := is_equal_approx(float(response_car.pos.x), stop_x)
 	# A damaged response vehicle inspects from where it stopped.
-	if reached_scene or int(response_car.damage.get("hits", 0)) >= level.traffic.STALL_HITS:
+	if reached_scene or level.traffic.is_disabled(response_car):
 		scene_inspection += delta
 		if scene_inspection >= police_balance.inspection_seconds:
 			response_car.erase("response_stop")

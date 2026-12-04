@@ -27,6 +27,7 @@ const ART_IDS := {"Daughter": "daughter", "Stefan": "stefan", "Frida": "frida", 
 const WORLD_PREFIXES := {"daughter": "stefan_daughter", "stefan": "stefan", "frida": "frida", "ivan": "ivan", "brother": "stefan_son_injured"}
 const PORTRAIT_DIR := "res://assets/characters/stefan_household/portraits/"
 const PORTRAITS := {"Daughter": "stefan_daughter_portrait_neutral.png", "Stefan": "stefan_portrait_wounded.png", "Frida": "frida_portrait_terrified.png", "Ivan": "ivan_portrait_urgent.png", "Brother": "stefan_son_injured_portrait_unconscious.png"}
+const INTRUDER_RECOLLECTION := preload("res://assets/characters/stefan_household/portraits/intruder_recollection.png")
 const MEAL_ART := "res://assets/ui/stefan_house/a_moment_in_the_sun.png"
 const MEAL_FALLBACK := preload("res://assets/ui/stefan_house/meal_fallback.svg")
 
@@ -107,12 +108,10 @@ func add_resident(id: String, floor_id: int, at: Vector2, hair_color: Color, clo
 	family[id] = {"actor": actor, "feedback": feedback, "floor": floor_id, "art": art}
 
 func attach_resident_art(actor: Actor, id: String) -> Sprite2D:
-	var texture := load(FAMILY_FALLBACK + id + "_world.svg") as Texture2D
 	var sprite := Sprite2D.new()
-	sprite.texture = texture
-	sprite.scale = Vector2.ONE * (42.0 / float(texture.get_width()))
 	sprite.position = Vector2(0, -7)
 	actor.add_child(sprite)
+	orient_resident_art(sprite, id, PI * 0.5)
 	# Suppress the procedural actor art without hiding its child sprite or feedback.
 	actor.self_modulate.a = 0.0
 	return sprite
@@ -125,6 +124,9 @@ func orient_resident_art(sprite: Sprite2D, id: String, angle: float) -> void:
 	elif axis.y < 0.0:
 		direction = "back"
 	var path := FAMILY_WORLD + str(WORLD_PREFIXES[id]) + "_idle_" + direction + ".png"
+	if id == "brother":
+		var pose := "lying_injured" if brother in ["waiting", "critical"] else "seated_recovery"
+		path = FAMILY_WORLD + "stefan_son_injured_" + pose + ".png"
 	if sprite.has_meta("art_path") and sprite.get_meta("art_path") == path:
 		return
 	sprite.set_meta("art_path", path)
@@ -448,7 +450,7 @@ func aid_stefan() -> void:
 func resolve_bones() -> void:
 	page("Ivan", "There was another man in a pink shirt. He calls himself Bones.", [
 		reply("Report him and focus on the family", bones_reported),
-		reply("Leave his fate unresolved", bones_unaccounted)])
+		reply("Leave his fate unresolved", bones_unaccounted)], INTRUDER_RECOLLECTION)
 
 func bones_reported() -> void:
 	bones = "reported"
