@@ -1,6 +1,6 @@
 # Saafiya — proper pre-rendered 3D sprite pipeline (work in progress)
 
-**Status: visual QA prototype, not merged and not live gameplay art.**
+**Status: merged technical pipeline; optional static idle/game viewer prototype. Full animated sprite replacement and visual approval remain pending.**
 
 ## Director's approved reference
 
@@ -98,7 +98,7 @@ The experimental eight-angle mode, if required for inspection, is:
 \`--mode eight-way\`. It renders static direction samples only; it is not a
 complete animated gameplay atlas.
 
-**Do not merge this as a finished sprite upgrade.** The current task is to
+**Do not represent this as a finished sprite upgrade.** The current task is to
 establish trustworthy 3D input and inspect the real baseline before correcting
 its geometry and painting/rigging. Existing gameplay remains unchanged.
 
@@ -116,7 +116,7 @@ GitHub Actions [visual gate #46964615029](https://github.com/cryogenized-spec/Pi
 The technical pipeline is validated; producing a truly approved high-fidelity master character is a **separate, unfinished** asset-production milestone.
 
 
-## Engine proof of concept (isolated, not on main)
+## Engine proof of concept (integrated, opt-in)
 
 The Blender pipeline also produces a `512×256` transparent sheet of eight
 **actual separate 3D-view** renders, `saafiya-turn-eight.png`, with `128×128`
@@ -124,9 +124,17 @@ cells ordered `[S, SW, W, NW, N, NE, E, SE]`.
 
 Preview the unapproved direction set in the existing Godot 2D renderer with
 `res://scenes/saafiya_prerender_preview.tscn`. Left/Right cycles directions;
-the tool explicitly labels the art as non-final. This does not change the
-default `Before the Storm` menu or `scripts/actor.gd`, and it does not
-pretend to contain complete walk/run/crouch/weapon/defeat animation strips.
+the tool explicitly labels the art as non-final. The test is now also accessible
+from the in-game **Before the Storm** character viewer using its
+**Show Blender 3D prototype / Show painted sprite** source control.
+
+The separate **3D idle test: ON/OFF** setting in Before the Storm is **OFF by
+default**. When enabled, the actual character uses a static eight-bearing
+Blender render in neutral standing poses only. Walking, running, crouching,
+equipment actions, reactions and defeat still use the legacy painted animation
+atlases, so changes in appearance while moving are expected. The choice is
+stored with the campaign state and survives Continue. No full animation sprite
+set is claimed or activated.
 
 Automated smoke QA:
 `godot --headless --path . --script tools/saafiya_prerender_smoke.gd --quit-after 300`.
