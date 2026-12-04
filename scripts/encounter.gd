@@ -217,6 +217,8 @@ func return_to_title() -> void:
 	if recovering or tree.current_scene == null:
 		return
 	recovering = true
+	if tree.current_scene.has_method("save_optional_progress"):
+		tree.current_scene.save_optional_progress()
 	ChapterState.store(tree, self)
 	tree.root.set_meta(ChapterState.CONTINUE_SCENE_KEY, tree.current_scene.scene_file_path)
 	tree.paused = false

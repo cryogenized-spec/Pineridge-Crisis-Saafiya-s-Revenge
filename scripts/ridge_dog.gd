@@ -16,6 +16,8 @@ const BARK_RECORDINGS := {
 }
 var breed := 0
 var working := false
+var deceased := false
+const DEBRIS_ART := preload("res://assets/ui/stefan_house/debris.svg")
 var enclosure := Rect2()
 var fence_y := 0.0
 var home := Vector2.ZERO
@@ -57,6 +59,8 @@ func _ready() -> void:
 	z_index = 2
 
 func alert(point := Vector2.INF) -> void:
+	if deceased or not is_instance_valid(target):
+		return
 	interest = point if point.is_finite() else target.position
 	if noise <= 0.0:
 		intent = Intent.STARTLE
@@ -107,7 +111,7 @@ func inside_yard(point: Vector2) -> Vector2:
 	return point.clamp(enclosure.position + Vector2.ONE * 8.0, enclosure.end - Vector2.ONE * 8.0)
 
 func advance(delta: float) -> void:
-	if not is_instance_valid(target):
+	if deceased or not is_instance_valid(target):
 		return
 	noise = maxf(0.0, noise - delta)
 	bite = maxf(0.0, bite - delta)
@@ -162,9 +166,15 @@ func _draw() -> void:
 	if atlas == null:
 		return
 	var width := 27.0 if breed >= 5 else 39.0
+	var target_rect := Rect2(-Vector2.ONE * width * .5, Vector2.ONE * width)
+	if deceased:
+		draw_texture_rect(DEBRIS_ART, Rect2(-Vector2.ONE * 25.0, Vector2.ONE * 50.0), false)
+		draw_circle(Vector2(2, 4), width * .29, Color("#54282c"))
+		draw_texture_rect_region(atlas, target_rect, Rect2(0, CELL, CELL, CELL), Color(.64, .61, .61))
+		return
 	var frame := 1 + int(clock) if moving else 0
 	draw_circle(Vector2(1,3),5.0,Color(.08,.08,.1,.3),true,-1,true)
-	draw_texture_rect_region(atlas, Rect2(-Vector2.ONE * width * .5, Vector2.ONE * width),
+	draw_texture_rect_region(atlas, target_rect,
 		Rect2(frame * CELL, direction_row * CELL, CELL, CELL), Color.WHITE, false, true)
 	if caption > 1.2 and voice.playing and not working:
 		draw_string(ThemeDB.fallback_font, Vector2(-14,-14), "WOOF!", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("#efdab9"))

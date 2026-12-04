@@ -7,6 +7,7 @@ const RUN_START_KEY := "pineridge_run_start"
 const FIRST_SCREEN := "res://scenes/upper_ridge.tscn"
 const TITLE_SCENE := "res://scenes/title_screen.tscn"
 const DECAL_KEY := "pineridge_chapter_decals"
+const OUTCOME_KEY := "pineridge_optional_outcomes"
 
 static func snapshot(battle: Node) -> Dictionary:
 	return {
@@ -20,8 +21,23 @@ static func snapshot(battle: Node) -> Dictionary:
 		"missing_guns":battle.missing_guns.duplicate(),
 		"looter_takedowns":int(battle.looter_takedowns),
 		"inventory":battle.inventory.snapshot(),
+		"optional_outcomes": optional_outcomes(battle.get_tree()),
 		"prerender_idle":bool(battle.avatar.get("prerender_idle")) if is_instance_valid(battle.avatar) else false
 	}
+
+static func optional_outcomes(tree: SceneTree) -> Dictionary:
+	if tree == null:
+		return {}
+	var records: Dictionary = tree.root.get_meta(OUTCOME_KEY, {})
+	return records.duplicate(true)
+
+static func restore_outcomes(tree: SceneTree, data: Dictionary) -> void:
+	var records: Dictionary = data.get("optional_outcomes", {})
+	if records.is_empty():
+		if tree.root.has_meta(OUTCOME_KEY):
+			tree.root.remove_meta(OUTCOME_KEY)
+	else:
+		tree.root.set_meta(OUTCOME_KEY, records.duplicate(true))
 
 static func store(tree: SceneTree, battle: Node) -> void:
 	tree.root.set_meta(SAVE_KEY, snapshot(battle))
@@ -30,6 +46,8 @@ static func restore(tree: SceneTree, battle: Node) -> void:
 	if not tree.root.has_meta(SAVE_KEY):
 		return
 	var saved: Dictionary=tree.root.get_meta(SAVE_KEY)
+	if saved.has("optional_outcomes"):
+		restore_outcomes(tree, saved)
 	battle.profile.restore(saved.get("profile", {}))
 	battle.player_hp=clampi(int(saved.get("hp",3)),0,3)
 	if is_instance_valid(battle.avatar):
@@ -74,7 +92,7 @@ static func clear_stage_decals(tree: SceneTree, chapter: String) -> void:
 		by_chapter.erase(chapter)
 
 static func reset(tree: SceneTree) -> void:
-	for key in [SAVE_KEY, DECAL_KEY, PREP_KEY, CONTINUE_SCENE_KEY, RUN_START_KEY]:
+	for key in [SAVE_KEY, DECAL_KEY, PREP_KEY, CONTINUE_SCENE_KEY, RUN_START_KEY, OUTCOME_KEY]:
 		if tree.root.has_meta(key):
 			tree.root.remove_meta(key)
 
@@ -99,3 +117,4 @@ static func preserve_run_start(tree: SceneTree, entry: Dictionary) -> void:
 static func set_screen_entry(tree: SceneTree, path: String, entry: Dictionary) -> void:
 	tree.root.set_meta(CONTINUE_SCENE_KEY, path)
 	tree.root.set_meta(SAVE_KEY, entry.duplicate(true))
+	restore_outcomes(tree, entry)

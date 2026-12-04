@@ -7,6 +7,10 @@ var caption_time := 0.0
 var alert_time := 0.0
 var impact_marks: Array[Dictionary] = []
 const MAX_IMPACTS := 4
+
+static func draw_action_marker(canvas: CanvasItem, at: Vector2) -> void:
+	canvas.draw_arc(at, 11.0, .15, PI - .15, 18, Color("#8cd7f0"), 1.5, true)
+
 func show_alert(symbol: String) -> void:
 	alert = symbol if symbol in ["?","!"] else ""
 	alert_time = 1.8 if not alert.is_empty() else 0.0
