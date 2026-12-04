@@ -1,6 +1,6 @@
 # Sophia / Saafiya's Revenge — living lore library
 
-**Last consolidation: 28 November 2026.** This directory is the narrative source-of-record *workspace* for the project, not a claim that every item is settled game canon or has been implemented.
+**Last consolidation: 28 November 2026. Latest opening-arc addition: 4 December 2026.** This directory is the narrative source-of-record *workspace* for the project, not a claim that every item is settled game canon or has been implemented.
 
 ## Start here
 
@@ -14,6 +14,8 @@
 8. **[Sixth-pass scene, dialogue and original game-prototype recovery](sixth-pass-recovery-2026-11-28.md)** — Farsha's dolls and twin-in-infancy version, Heather's fuller advice, original Pine Ridge at Dawn taxi/crowd beats, Afrikaans Fayeem draft line, and visual-only Cape Town scene details.
 9. **[Seventh-pass residential route and story/implementation provenance](seventh-pass-2026-11-28-residential-route-and-provenance.md)** — fuller three-house plot, sheltered families, resource-continuity rules, current Godot progress, alternate playable/ally roles and 1950s house-art context.
 10. **[Continuity register](continuity-register.md)** — unresolved names, competing origin stories, chronological alternatives and implementation-versus-story distinctions. **Do not "fix" contradictions without a decision.**
+
+11. **[Opening arc — Russian, Kerk Straat and the Mustang (4 December 2026)](kerk-straat-opening-2026-12-04.md)** — revised tutorial and mall lead, optional parking deal, economy and transport, Gordon, the original MagicPath sketch reference, agency alignment and optional quest design.
 
 ## Preserved Hero-shooter source documents
 
