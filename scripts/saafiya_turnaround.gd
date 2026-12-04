@@ -104,7 +104,7 @@ func relayout() -> void:
 	var scale_factor := minf(size.x / 1280.0, size.y / 720.0)
 	hero_actor.position = Vector2(card.get_center().x, card.position.y + card.size.y * .49)
 	hero_actor.scale = Vector2.ONE * clampf(7.0 * scale_factor, 2.3, 10.0)
-	var px := 128.0 * clampf(7.0 * scale_factor, 2.3, 10.0)
+	var px := Actor.DISPLAY_SIZE * clampf(7.0 * scale_factor, 2.3, 10.0)
 	prototype_sprite.position = hero_actor.position - Vector2.ONE * px * .5
 	prototype_sprite.size = Vector2.ONE * px
 	drag_area.position = Vector2(card.position.x + padding, card.position.y + card.size.y * .16)
@@ -127,7 +127,7 @@ func relayout() -> void:
 	front_button.position = Vector2(center_x - bw * .5, row_y)
 	for button in [left_button, right_button, front_button]:
 		button.size = Vector2(bw, bh)
-	source_button.position = Vector2(card.get_center().x - 130.0 * scale_factor, card.position.y + card.size.y * .68)
+	source_button.position = Vector2(card.get_center().x - 130.0 * scale_factor, card.position.y + card.size.y * .20)
 	source_button.size = Vector2(260.0 * scale_factor, 36.0 * scale_factor)
 	close_button.position = Vector2(card.end.x - 132.0 * scale_factor, card.position.y + 16.0 * scale_factor)
 	close_button.size = Vector2(110.0 * scale_factor, 34.0 * scale_factor)
